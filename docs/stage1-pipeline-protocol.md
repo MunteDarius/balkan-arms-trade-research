@@ -4,6 +4,8 @@
 
 Stage 1 checks whether the existing UN Comtrade collection and mirror-comparison pipeline can produce complete, auditable files for the thesis sample. This is a protocol and expected-workload estimate only. It does not authorize or perform live API calls, add reporters, add datasets, or expand the thesis geography.
 
+The completed no-key orientation and synthetic volume results are recorded in [`stage1-stress-test-results.md`](stage1-stress-test-results.md). The 660-request key-backed core remains unrun.
+
 The unit of analysis is an annual reporter–partner–HS-heading–flow record. Comtrade data are aggregate reported trade. They cannot identify a vessel, container, or named consignment. Public investigations and UN or NGO reports may be linked later to a country–year–HS cell, with their source and evidentiary status kept separate from customs data.
 
 ## Fixed Stage 1 scope

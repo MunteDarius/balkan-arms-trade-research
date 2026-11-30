@@ -85,6 +85,7 @@ For full UN Comtrade data, create an API key through the official UN Comtrade AP
 - `scripts/build-exe.ps1` — installs app dependencies in `.venv` and creates the Windows distribution folder.
 - `docs/windows-user-guide.md` — how to run the app and where it writes local files.
 - [`docs/stage1-pipeline-protocol.md`](docs/stage1-pipeline-protocol.md) — Stage 1 scope, request-count estimates, and a no-live-call stress-test review protocol.
+- [`docs/stage1-stress-test-results.md`](docs/stage1-stress-test-results.md) — results from the 10-request public-preview orientation and local synthetic volume/duplicate-join checks.
 - `scripts/opensanctions_filter.py` — optional local country filter for the current OpenSanctions targets CSV.
 - `scripts/exploratory/` — scripts captured from the first PowerShell analysis session; exploratory and not yet refactored into the main CLI.
 - `docs/ui-and-exe-options.md` — proposed local desktop UI and Windows packaging path.
