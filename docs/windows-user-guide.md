@@ -6,6 +6,8 @@ Run `BalkanArmsResearch.exe`. The single-file build includes Python and the app 
 
 On first launch, the app proposes `Documents\BalkanArmsTradeResearch` as its local data folder. You can choose another folder at the top of the window. Data and manifests are written under that folder's `data` subfolders; nothing is uploaded by the app.
 
+The app uses a dark theme. The **Collect data** form scrolls vertically so its controls remain accessible on shorter displays or when Windows display scaling is increased.
+
 ## Collect Comtrade data
 
 1. Enter one or more years or a range, such as `2022` or `2014:2023`.

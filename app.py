@@ -10,12 +10,12 @@ import pandas as pd
 from PySide6.QtCore import (
     QAbstractTableModel, QSortFilterProxyModel, QThread, Signal, Qt, QStandardPaths,
 )
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QPalette, QColor
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCheckBox, QComboBox, QFileDialog,
     QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QTabWidget, QTableView, QVBoxLayout, QWidget,
+    QProgressBar, QPushButton, QScrollArea, QTabWidget, QTableView, QVBoxLayout, QWidget,
 )
 
 from scripts import comtrade_pull, mirror_compare, opensanctions_filter
@@ -190,7 +190,16 @@ class ResearchWindow(QMainWindow):
 
     def _build_pull_tab(self) -> QWidget:
         tab = QWidget()
-        layout = QVBoxLayout(tab)
+        outer_layout = QVBoxLayout(tab)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        scroll_area = QScrollArea()
+        scroll_area.setObjectName("formScrollArea")
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QScrollArea.Shape.NoFrame)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(16)
 
         form = QFormLayout()
         self.years = QLineEdit("2022")
@@ -215,7 +224,7 @@ class ResearchWindow(QMainWindow):
         reporter_box = QGroupBox("Reporters")
         reporter_layout = QVBoxLayout(reporter_box)
         self.reporters = QListWidget()
-        self.reporters.setMinimumHeight(220)
+        self.reporters.setMinimumHeight(190)
         self.reporters.setUniformItemSizes(True)
         default_names = set(comtrade_pull.parse_list(comtrade_pull.DEFAULT_REPORTERS))
         for key in sorted(comtrade_pull.REPORTERS):
@@ -246,6 +255,8 @@ class ResearchWindow(QMainWindow):
         flow_layout.addStretch(1)
         selector_row.addWidget(flow_box)
         layout.addLayout(selector_row, 1)
+        reporter_box.setMinimumHeight(300)
+        flow_box.setMinimumHeight(300)
 
         key_group = QGroupBox("Optional Comtrade API key")
         key_layout = QVBoxLayout(key_group)
@@ -254,13 +265,20 @@ class ResearchWindow(QMainWindow):
         self.api_key.setPlaceholderText("Leave blank to use the selected folder's .env or public preview")
         self.api_key.setToolTip("Used only for this run. The app does not save the key.")
         key_layout.addWidget(self.api_key)
-        key_layout.addWidget(QLabel("The key is passed to the data request in memory and is not written to the repository."))
+        key_note = QLabel("The key is passed to the data request in memory and is not written to the repository.")
+        key_note.setWordWrap(True)
+        key_note.setObjectName("mutedText")
+        key_layout.addWidget(key_note)
+        key_group.setMinimumHeight(112)
         layout.addWidget(key_group)
 
         self.pull_button = QPushButton("Collect Comtrade data")
         self.pull_button.setObjectName("primaryButton")
         self.pull_button.clicked.connect(self._start_pull)
         layout.addWidget(self.pull_button)
+        layout.addStretch(1)
+        scroll_area.setWidget(content)
+        outer_layout.addWidget(scroll_area)
         return tab
 
     def _build_mirror_tab(self) -> QWidget:
@@ -556,33 +574,53 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Balkan Arms Trade Research")
     app.setStyle("Fusion")
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#111827"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("#e5e7eb"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#0b1220"))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#172235"))
+    palette.setColor(QPalette.ColorRole.ToolTipBase, QColor("#1f2937"))
+    palette.setColor(QPalette.ColorRole.ToolTipText, QColor("#f9fafb"))
+    palette.setColor(QPalette.ColorRole.Text, QColor("#e5e7eb"))
+    palette.setColor(QPalette.ColorRole.Button, QColor("#243247"))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#e5e7eb"))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor("#2563eb"))
+    palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+    palette.setColor(QPalette.ColorRole.PlaceholderText, QColor("#94a3b8"))
+    app.setPalette(palette)
     app.setStyleSheet("""
-        QWidget { background: #f4f7fb; color: #172033; font-family: Segoe UI; font-size: 10pt; }
-        QLabel#appTitle { font-size: 22pt; font-weight: 700; color: #14213d; }
-        QLabel#appSubtitle, QLabel#mutedText { color: #63718a; }
-        QLabel#notice { background: #eaf1fb; color: #304b72; border-left: 4px solid #4778b8; padding: 10px 14px; border-radius: 5px; }
-        QLabel#localBadge { background: #e3f4ec; color: #20734b; font-size: 8pt; font-weight: 700; padding: 7px 12px; border-radius: 10px; }
-        QLabel#statusText { color: #475569; padding: 2px 0; }
-        QLabel#tableSummary { color: #344767; font-weight: 600; padding-left: 12px; }
-        QTabWidget::pane { background: #ffffff; border: 1px solid #dbe3ee; border-radius: 8px; top: -1px; }
-        QTabBar::tab { background: transparent; color: #59677f; padding: 11px 18px; margin-right: 4px; border-bottom: 3px solid transparent; font-weight: 600; }
-        QTabBar::tab:selected { color: #1d4f91; border-bottom: 3px solid #3478c8; }
-        QGroupBox { background: #ffffff; border: 1px solid #dbe3ee; border-radius: 8px; margin-top: 14px; padding: 14px; font-weight: 600; }
-        QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #344767; }
-        QLineEdit, QComboBox, QListWidget, QPlainTextEdit, QTableView { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px; selection-background-color: #dceaff; selection-color: #17325c; }
-        QLineEdit:focus, QComboBox:focus { border: 1px solid #4a83c3; }
-        QPushButton { background: #edf2f8; color: #263750; border: 1px solid #d2dce8; border-radius: 5px; padding: 8px 13px; font-weight: 600; }
-        QPushButton:hover { background: #e1eaf5; }
-        QPushButton:disabled { color: #97a3b4; background: #f1f3f6; }
-        QPushButton#primaryButton { background: #245f9e; color: #ffffff; border: 1px solid #245f9e; padding: 10px 16px; }
-        QPushButton#primaryButton:hover { background: #1d4f87; }
-        QProgressBar { background: #e5ebf2; border: none; border-radius: 3px; height: 6px; }
-        QProgressBar::chunk { background: #3c83c9; border-radius: 3px; }
-        QHeaderView::section { background: #edf2f8; color: #344767; border: none; border-right: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; padding: 8px; font-weight: 700; }
-        QTableView { gridline-color: #e8edf3; alternate-background-color: #f7f9fc; padding: 0; }
-        QScrollBar:vertical { background: transparent; width: 12px; margin: 0; }
-        QScrollBar::handle:vertical { background: #c4cfdd; min-height: 28px; border-radius: 5px; }
-        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+        QWidget { background: #111827; color: #e5e7eb; font-size: 10pt; }
+        QMainWindow, QTabWidget::pane, QScrollArea, QScrollArea > QWidget > QWidget { background: #111827; }
+        QLabel#appTitle { font-size: 22pt; font-weight: 700; color: #f8fafc; }
+        QLabel#appSubtitle, QLabel#mutedText { color: #a8b4c7; }
+        QLabel#notice { background: #17283d; color: #c5dcfa; border-left: 4px solid #60a5fa; padding: 10px 14px; border-radius: 5px; }
+        QLabel#localBadge { background: #12352b; color: #86efac; font-size: 8pt; font-weight: 700; padding: 7px 12px; border-radius: 10px; }
+        QLabel#statusText { color: #cbd5e1; padding: 2px 0; }
+        QLabel#tableSummary { color: #cbd5e1; font-weight: 600; padding-left: 12px; }
+        QTabWidget::pane { border: 1px solid #334155; border-radius: 8px; top: -1px; }
+        QTabBar::tab { background: transparent; color: #a8b4c7; padding: 11px 18px; margin-right: 4px; border-bottom: 3px solid transparent; font-weight: 600; }
+        QTabBar::tab:selected { color: #f8fafc; border-bottom: 3px solid #60a5fa; }
+        QGroupBox { background: #172235; border: 1px solid #334155; border-radius: 8px; margin-top: 14px; padding: 14px; font-weight: 600; }
+        QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #dbeafe; background: #172235; }
+        QLineEdit, QComboBox, QListWidget, QPlainTextEdit, QTableView { background: #0b1220; color: #e5e7eb; border: 1px solid #475569; border-radius: 5px; padding: 7px; selection-background-color: #1d4ed8; selection-color: #ffffff; }
+        QLineEdit { min-height: 22px; }
+        QLineEdit:focus, QComboBox:focus { border: 1px solid #60a5fa; }
+        QListWidget::item { min-height: 28px; padding: 2px 4px; }
+        QCheckBox { spacing: 8px; }
+        QCheckBox::indicator { width: 17px; height: 17px; }
+        QPushButton { background: #243247; color: #e5e7eb; border: 1px solid #475569; border-radius: 5px; padding: 8px 13px; font-weight: 600; }
+        QPushButton:hover { background: #334155; }
+        QPushButton:disabled { color: #8492a6; background: #1b2637; border-color: #334155; }
+        QPushButton#primaryButton { background: #1d4ed8; color: #ffffff; border: 1px solid #3b82f6; padding: 10px 16px; }
+        QPushButton#primaryButton:hover { background: #2563eb; }
+        QProgressBar { background: #263449; border: none; border-radius: 3px; height: 6px; }
+        QProgressBar::chunk { background: #60a5fa; border-radius: 3px; }
+        QHeaderView::section { background: #1e293b; color: #dbeafe; border: none; border-right: 1px solid #334155; border-bottom: 1px solid #334155; padding: 8px; font-weight: 700; }
+        QTableView { gridline-color: #334155; alternate-background-color: #111c2e; padding: 0; }
+        QScrollBar:vertical, QScrollBar:horizontal { background: transparent; width: 13px; height: 13px; margin: 0; }
+        QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: #475569; min-height: 28px; min-width: 28px; border-radius: 5px; }
+        QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #64748b; }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; height: 0; }
     """)
     window = ResearchWindow()
     window.show()
