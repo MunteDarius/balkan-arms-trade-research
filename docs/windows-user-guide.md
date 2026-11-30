@@ -6,7 +6,7 @@ Run `BalkanArmsResearch.exe`. The single-file build includes Python and the app 
 
 On first launch, the app proposes `Documents\BalkanArmsTradeResearch` as its local data folder. You can choose another folder at the top of the window. Data and manifests are written under that folder's `data` subfolders; nothing is uploaded by the app.
 
-The app uses a dark theme. The **Collect data** form scrolls vertically so its controls remain accessible on shorter displays or when Windows display scaling is increased.
+The app uses a dark theme. The **Collect data** form scrolls vertically so its controls remain accessible on shorter displays or when Windows display scaling is increased. In **View CSV**, choose **Open larger table** for a full-window table with larger text; its search stays synchronized with the main tab. Use **Open larger log** beside the Activity panel for a full-window, live-updating log.
 
 ## Collect Comtrade data
 

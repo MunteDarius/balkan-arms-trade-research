@@ -12,7 +12,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QKeySequence, QPalette, QColor
 from PySide6.QtWidgets import (
-    QApplication, QAbstractItemView, QCheckBox, QComboBox, QFileDialog,
+    QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
     QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
     QProgressBar, QPushButton, QScrollArea, QTabWidget, QTableView, QVBoxLayout, QWidget,
@@ -179,12 +179,20 @@ class ResearchWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         activity = QGroupBox("Activity")
         activity_layout = QVBoxLayout(activity)
+        activity_actions = QHBoxLayout()
+        activity_actions.addStretch(1)
+        self.activity_popout_button = QPushButton("Open larger log ↗")
+        self.activity_popout_button.clicked.connect(self._open_activity_popout)
+        activity_actions.addWidget(self.activity_popout_button)
+        activity_layout.addLayout(activity_actions)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setPlaceholderText("Activity and output paths will appear here.")
         self.log_view.setMaximumBlockCount(2000)
-        self.log_view.setMaximumHeight(145)
+        self.log_view.setMaximumHeight(170)
         activity_layout.addWidget(self.log_view)
+        self.activity_popout: QDialog | None = None
+        self.activity_popout_view: QPlainTextEdit | None = None
         layout.addWidget(activity)
         self.setCentralWidget(root)
 
@@ -348,6 +356,9 @@ class ResearchWindow(QMainWindow):
         self.csv_summary = QLabel("Choose a CSV to see its rows and columns.")
         self.csv_summary.setObjectName("tableSummary")
         tools_row.addWidget(self.csv_summary)
+        self.csv_popout_button = QPushButton("Open larger table ↗")
+        self.csv_popout_button.clicked.connect(self._open_csv_popout)
+        tools_row.addWidget(self.csv_popout_button)
         layout.addLayout(tools_row)
 
         self.csv_table = CopyableTableView()
@@ -368,6 +379,10 @@ class ResearchWindow(QMainWindow):
         self.csv_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.csv_table.horizontalHeader().setStretchLastSection(True)
         self.csv_table.setSortingEnabled(True)
+        self.csv_popout: QDialog | None = None
+        self.csv_popout_table: CopyableTableView | None = None
+        self.csv_popout_search: QLineEdit | None = None
+        self.csv_popout_summary: QLabel | None = None
         layout.addWidget(self.csv_table, 1)
 
         note = QLabel("Blank cells display as —. Select cells and press Ctrl+C to copy them with tabs between columns.")
@@ -375,6 +390,94 @@ class ResearchWindow(QMainWindow):
         layout.addWidget(note)
         self._refresh_csv_list()
         return tab
+
+    def _open_csv_popout(self) -> None:
+        if self.csv_popout is not None:
+            self.csv_popout.show()
+            self.csv_popout.raise_()
+            self.csv_popout.activateWindow()
+            return
+
+        dialog = QDialog(self, Qt.WindowType.Window)
+        dialog.setWindowTitle("CSV Viewer — Balkan Arms Trade Research")
+        dialog.setMinimumSize(900, 600)
+        dialog.resize(1400, 850)
+        dialog.setStyleSheet("QTableView { font-size: 12pt; } QHeaderView::section { font-size: 11pt; padding: 10px; }")
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("CSV data viewer")
+        heading.setObjectName("appTitle")
+        layout.addWidget(heading)
+
+        controls = QHBoxLayout()
+        search = QLineEdit()
+        search.setPlaceholderText("Search all columns…")
+        search.setClearButtonEnabled(True)
+        search.setText(self.csv_search.text())
+        search.textChanged.connect(self.csv_search.setText)
+        controls.addWidget(search, 1)
+        summary = QLabel(self.csv_summary.text())
+        summary.setObjectName("tableSummary")
+        controls.addWidget(summary)
+        layout.addLayout(controls)
+
+        table = CopyableTableView()
+        table.setModel(self.csv_proxy)
+        table.setAlternatingRowColors(True)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        table.setSortingEnabled(True)
+        table.setWordWrap(False)
+        table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(38)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(table, 1)
+        note = QLabel("Select cells and press Ctrl+C to copy them with tabs between columns.")
+        note.setObjectName("mutedText")
+        layout.addWidget(note)
+
+        self.csv_search.textChanged.connect(lambda text: search.setText(text) if search.text() != text else None)
+        self.csv_popout = dialog
+        self.csv_popout_table = table
+        self.csv_popout_search = search
+        self.csv_popout_summary = summary
+        dialog.finished.connect(self._csv_popout_closed)
+        dialog.showMaximized()
+
+    def _csv_popout_closed(self, _result: int) -> None:
+        self.csv_popout = None
+        self.csv_popout_table = None
+        self.csv_popout_search = None
+        self.csv_popout_summary = None
+
+    def _open_activity_popout(self) -> None:
+        if self.activity_popout is not None:
+            self.activity_popout.show()
+            self.activity_popout.raise_()
+            self.activity_popout.activateWindow()
+            return
+        dialog = QDialog(self, Qt.WindowType.Window)
+        dialog.setWindowTitle("Activity Log — Balkan Arms Trade Research")
+        dialog.setMinimumSize(700, 450)
+        dialog.resize(1000, 700)
+        dialog.setStyleSheet("QPlainTextEdit { font-size: 12pt; }")
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Activity log")
+        heading.setObjectName("appTitle")
+        layout.addWidget(heading)
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setMaximumBlockCount(2000)
+        view.setPlainText(self.log_view.toPlainText())
+        layout.addWidget(view, 1)
+        self.activity_popout = dialog
+        self.activity_popout_view = view
+        dialog.finished.connect(self._activity_popout_closed)
+        dialog.showMaximized()
+
+    def _activity_popout_closed(self, _result: int) -> None:
+        self.activity_popout = None
+        self.activity_popout_view = None
 
     def _build_sanctions_tab(self) -> QWidget:
         tab = QWidget()
@@ -453,7 +556,10 @@ class ResearchWindow(QMainWindow):
         self.csv_table.setSortingEnabled(False)
         self.csv_table.setSortingEnabled(True)
         for column, name in enumerate(frame.columns):
-            self.csv_table.setColumnWidth(column, min(280, max(110, len(str(name)) * 10 + 24)))
+            width = min(360, max(130, len(str(name)) * 11 + 32))
+            self.csv_table.setColumnWidth(column, width)
+            if self.csv_popout_table is not None:
+                self.csv_popout_table.setColumnWidth(column, max(width, 180))
         self._update_csv_summary()
         self.status.setText(f"Loaded {len(frame):,} rows from {Path(self.csv_path.text()).name}.")
 
@@ -469,6 +575,8 @@ class ResearchWindow(QMainWindow):
         if self.csv_search.text():
             message += f"  ·  {visible_rows:,} matches"
         self.csv_summary.setText(message)
+        if self.csv_popout_summary is not None:
+            self.csv_popout_summary.setText(message)
 
     def _select_default_reporters(self) -> None:
         default_names = set(comtrade_pull.parse_list(comtrade_pull.DEFAULT_REPORTERS))
@@ -542,6 +650,8 @@ class ResearchWindow(QMainWindow):
 
     def _append_log(self, text: str) -> None:
         self.log_view.appendPlainText(text)
+        if self.activity_popout_view is not None:
+            self.activity_popout_view.appendPlainText(text)
 
     def _set_progress(self, complete: int, total: int) -> None:
         self.progress_bar.setMaximum(max(total, 1))
