@@ -1,0 +1,2 @@
+# Optional dependency for mapping text and table pages in public PDF reports.
+pdfplumber>=0.11,<1

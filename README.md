@@ -65,7 +65,11 @@ For full UN Comtrade data, create an API key through the official UN Comtrade AP
 - `scripts/comtrade_pull.py` — UN Comtrade preview / key-backed pull.
 - `scripts/mirror_compare.py` — reproducible mirror-data comparison.
 - `scripts/opensanctions_filter.py` — optional local country filter for the current OpenSanctions targets CSV.
+- `scripts/exploratory/` — scripts captured from the first PowerShell analysis session; exploratory and not yet refactored into the main CLI.
+- `docs/ui-and-exe-options.md` — proposed local desktop UI and Windows packaging path.
 - `data/raw/`, `data/processed/` — local data folders, excluded from Git by default.
+
+The first local Comtrade extracts and downloaded PDFs remain outside the public repository. Check source reuse terms before publishing or bundling source data. The current report records the exploratory work and its limitations.
 
 ## Interpretation and publication rules
 

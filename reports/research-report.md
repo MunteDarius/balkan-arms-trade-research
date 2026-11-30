@@ -1,12 +1,12 @@
 # Research Report — Reported arms and ammunition transfers in the Western Balkans and selected neighbors
 
-> **Status:** Working research plan. No trade datasets have been downloaded or analyzed yet; no findings are published.
+> **Status:** Exploratory local Comtrade pulls and comparisons have been run. Results are preliminary; no verified research findings or source-data files are published here.
 > **Last updated:** 2026-11-30
-> **Report version:** 0.2
+> **Report version:** 0.3
 
 ## Executive summary
 
-This project will assemble and compare public records of reported conventional arms and ammunition transfers involving the Western Balkans and selected neighboring reporting countries. The first quantitative phase uses UN Comtrade annual data for HS headings 9301–9306, with an initial orientation pull for 2022. Later phases may compare exporter declarations with mirror importer declarations and add findings from regional reports and investigations.
+This project assembles and compares public records of reported conventional arms and ammunition transfers involving the Western Balkans and selected neighboring reporting countries. An initial local exploratory pull queried UN Comtrade annual HS 9306 data for 2022 and bilateral exporter/importer mirrors for selected country pairs from 2014–2023. The supplied PowerShell transcript also documents HS6 drill-downs and page mapping for two public reports. These outputs have not yet been independently reproduced or fully validated.
 
 These sources describe reported trade and published cases. They cannot, by themselves, measure illicit trafficking or establish that a discrepancy reflects diversion.
 
@@ -35,7 +35,7 @@ The source register is maintained in [`../notes/source-register.csv`](../notes/s
 
 | ID | Dataset or source | Planned use | Status |
 |---|---|---|---|
-| D01 | UN Comtrade annual merchandise trade records | Reported values, quantities, reporter/partner pairs, and product codes | Not downloaded |
+| D01 | UN Comtrade annual merchandise trade records | Reported values, quantities, reporter/partner pairs, and product codes | Exploratory local preview extracts; not published |
 | D02 | OpenSanctions default targets export | Optional local context lookup; not evidence of an arms-trafficking link | Not downloaded |
 | S01 | SEESAC regional small-arms publications | Regional terminology, policy, and documented context | To read |
 | S02 | Small Arms Survey | Small-arms trade and stockpile context | To read |
@@ -48,7 +48,7 @@ The source register is maintained in [`../notes/source-register.csv`](../notes/s
 ## Method
 
 1. Confirm reporter and partner codes against the current UN Comtrade reference tables. The current reporter table does not list Kosovo as a reporting area; document that limitation rather than filling it with assumptions.
-2. Pull annual records by one reporter, year, HS heading, and flow at a time. Start with 2022 and heading 9306, then expand to 2014 onward and headings 9301–9306 in manageable batches.
+2. The supplied PowerShell transcript records a 2022 HS 9306 pull and selected bilateral comparisons for 2014–2023. The exploratory scripts are preserved in [`../scripts/exploratory/`](../scripts/exploratory/). They use the public preview route and have fixed country pairs/years; they are not yet the maintained analysis interface.
 3. Keep the Comtrade response fields, retrieval timestamp, request parameters, endpoint mode, and a request manifest. Public preview requests are capped at 500 rows; rows at the cap are flagged as potentially truncated.
 4. Compare only bilateral country-partner rows. Exclude partner code 0 world totals. Pair reporter A’s exports to B with reporter B’s imports from A by year and commodity code.
 5. Review any notable differences against source metadata and primary reports. Record plausible non-illicit explanations and the reporting limits.
@@ -56,9 +56,15 @@ The source register is maintained in [`../notes/source-register.csv`](../notes/s
 
 The scripts are in [`../scripts/`](../scripts/). Raw and processed downloads stay local under `data/` and are ignored by Git by default.
 
-## Findings
+## Exploratory status and observations
 
-**No findings yet.** Data has not been downloaded or analyzed. This section will be replaced with source-linked observations only after the first reproducible data pull and review.
+The transcript reports returned 2022 HS 9306 export records for Serbia and Bosnia and Herzegovina. Bulgaria, Romania, Ukraine, and Moldova returned no rows in that particular preview query. A separate 2014–2023 bilateral preview loop generated exporter/importer comparisons for six selected pairs: Bosnia and Herzegovina with Switzerland, Türkiye, Malaysia, and Serbia; Serbia with Bosnia and Herzegovina and the United States. A 2022 HS6 drill-down also queried codes 930621, 930629, 930630, and 930690 for those pairs.
+
+These are **workflow observations, not substantive findings**. Some bilateral exporter values are missing for 2014–2016 even though a separate broad query returned data for those years. Missing values must not be converted to zero; the discrepancy needs investigation against query parameters, coverage, product classification, and source metadata. The preview extracts may be incomplete, and the scripts do not yet save a complete request manifest or capture all source metadata consistently.
+
+The transcript includes example 2022 mirror ratios that vary sharply by direction (for example, the reported value ratio for Bosnia and Herzegovina → Serbia is about 0.07, while Serbia → Bosnia and Herzegovina is about 7.61). This asymmetry only describes the selected preview-query results; it is not evidence of diversion or illicit activity. Do not cite these ratios as verified findings until the records, units, reporter/partner codes, coverage, and query are independently rechecked.
+
+The working CSVs and downloaded PDFs remain in the researcher's local data folder; they are intentionally not included in this public repository. UN Comtrade's usage agreement restricts redistribution/publication of its material except where expressly permitted. Publish only material allowed under current source terms, with required attribution, or obtain permission. A code and workflow review is in [`../docs/powershell-transcript-review.md`](../docs/powershell-transcript-review.md).
 
 For each eventual finding, report:
 
@@ -70,7 +76,7 @@ For each eventual finding, report:
 
 ## Tables and figures
 
-None published yet. Any future table must identify units, period, classification, source IDs, missing values, and whether values are reported or estimated.
+No data tables or raw extracts are published yet. Any later table must identify units, period, classification, source IDs, missing values, and whether values are reported or estimated; first confirm reuse terms.
 
 ## Limitations and uncertainty
 
@@ -78,11 +84,11 @@ UN Comtrade contains national trade declarations and revisions, not a verified c
 
 ## Conclusions and next steps
 
-No conclusion is available yet. Next: read the regional overview sources, establish the exact date window, run one 2022 Comtrade orientation pull, inspect its request manifest and code descriptions, and then decide whether to expand the period and reporters.
+No conclusion is available yet. Next: reproduce the local queries from maintained scripts, explain the missing bilateral records, check year-by-year data availability and HS descriptions, add retrieval metadata, and read the regional overview sources. The proposed desktop UI/Windows packaging path is documented in [`../docs/ui-and-exe-options.md`](../docs/ui-and-exe-options.md).
 
 ## Data availability and reuse
 
-- **Derived data in this repository:** None yet.
+- **Derived data in this repository:** None. Preliminary local CSVs are not included.
 - **Original source data:** To be linked in the source register. Do not republish complete third-party datasets until their reuse terms have been checked.
 - **Raw and processed files:** Kept locally in ignored `data/raw/` and `data/processed/` folders by default.
 - **Code:** Public scripts in `scripts/`; document the commit used for each published result.
@@ -111,4 +117,5 @@ No conclusion is available yet. Next: read the regional overview sources, establ
 |---|---|---|
 | 0.1 | 2026-11-30 | Initial public report template |
 | 0.2 | 2026-11-30 | Added working scope, status, data plan, methods, limitations, and code map |
+| 0.3 | 2026-11-30 | Recorded preliminary local Comtrade preview work and validation gaps; documented reuse restrictions and desktop-app options |
 

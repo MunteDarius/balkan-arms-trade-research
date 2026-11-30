@@ -11,3 +11,6 @@ __pycache__/
 # Downloaded or derived datasets (check source licenses before sharing)
 data/raw/**
 data/processed/**
+data/*.csv
+data/*.pdf
+data/*.xlsx
