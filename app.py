@@ -1,22 +1,92 @@
 """Local desktop interface for the Balkan Arms Trade Research workflow."""
 from __future__ import annotations
 
-import sys
 import os
+import sys
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QThread, Signal, Qt, QStandardPaths
+import pandas as pd
+from PySide6.QtCore import (
+    QAbstractTableModel, QSortFilterProxyModel, QThread, Signal, Qt, QStandardPaths,
+)
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QTabWidget,
-    QVBoxLayout, QWidget,
+    QApplication, QAbstractItemView, QCheckBox, QComboBox, QFileDialog,
+    QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QTabWidget, QTableView, QVBoxLayout, QWidget,
 )
 
 from scripts import comtrade_pull, mirror_compare, opensanctions_filter
 
 ROOT = Path(__file__).resolve().parent
+
+
+class CsvTableModel(QAbstractTableModel):
+    """Read-only table model that keeps source text intact and sorts numbers naturally."""
+
+    def __init__(self, frame: pd.DataFrame | None = None):
+        super().__init__()
+        self.frame = frame if frame is not None else pd.DataFrame()
+
+    def rowCount(self, parent=None) -> int:
+        return 0 if parent is not None and parent.isValid() else len(self.frame.index)
+
+    def columnCount(self, parent=None) -> int:
+        return 0 if parent is not None and parent.isValid() else len(self.frame.columns)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        value = self.frame.iat[index.row(), index.column()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            text = str(value)
+            return text if text else "—"
+        if role == Qt.ItemDataRole.UserRole:
+            text = str(value)
+            try:
+                return float(text.replace(",", ""))
+            except (ValueError, TypeError):
+                return text.casefold()
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return str(value)
+        return None
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Horizontal:
+            return str(self.frame.columns[section]) if section < len(self.frame.columns) else ""
+        return str(section + 1)
+
+    def replace_frame(self, frame: pd.DataFrame) -> None:
+        self.beginResetModel()
+        self.frame = frame
+        self.endResetModel()
+
+
+class CopyableTableView(QTableView):
+    def keyPressEvent(self, event) -> None:
+        if event.matches(QKeySequence.StandardKey.Copy):
+            indexes = self.selectionModel().selectedIndexes()
+            if indexes:
+                rows = {}
+                for index in indexes:
+                    rows.setdefault(index.row(), {})[index.column()] = str(index.data())
+                columns = sorted({index.column() for index in indexes})
+                copied = "\n".join(
+                    "\t".join(row.get(column, "") for column in columns)
+                    for _, row in sorted(rows.items())
+                )
+                QApplication.clipboard().setText(copied)
+                return
+        super().keyPressEvent(event)
+
+
+def load_csv(path: str, *, log=print) -> pd.DataFrame:
+    log(f"Loading CSV: {Path(path).name}")
+    return pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", low_memory=False)
 
 
 class TaskThread(QThread):
@@ -49,7 +119,8 @@ class ResearchWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Balkan Arms Trade Research")
-        self.resize(900, 720)
+        self.resize(1180, 860)
+        self.setMinimumSize(960, 720)
         self.task: TaskThread | None = None
         configured_root = os.environ.get("BALKAN_RESEARCH_HOME")
         documents = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation))
@@ -58,10 +129,25 @@ class ResearchWindow(QMainWindow):
 
         root = QWidget()
         layout = QVBoxLayout(root)
-        intro = QLabel(
-            "Local research workspace · Public-source trade data and documented records\n"
-            "Mirror-data gaps are leads for review, not evidence of illicit activity."
-        )
+        layout.setContentsMargins(28, 22, 28, 24)
+        layout.setSpacing(16)
+        header = QHBoxLayout()
+        title_block = QVBoxLayout()
+        title = QLabel("Balkan Arms Trade Research")
+        title.setObjectName("appTitle")
+        subtitle = QLabel("A local workspace for public-source trade research")
+        subtitle.setObjectName("appSubtitle")
+        title_block.addWidget(title)
+        title_block.addWidget(subtitle)
+        header.addLayout(title_block, 1)
+        badge = QLabel("LOCAL WORKSPACE")
+        badge.setObjectName("localBadge")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(header)
+
+        intro = QLabel("Mirror-data differences are leads for review, not evidence of illicit activity.")
+        intro.setObjectName("notice")
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
@@ -69,6 +155,7 @@ class ResearchWindow(QMainWindow):
         data_row.addWidget(QLabel("Local data folder:"))
         self.data_root_display = QLineEdit(str(self.data_root))
         self.data_root_display.setReadOnly(True)
+        self.data_root_display.setObjectName("dataRootDisplay")
         data_row.addWidget(self.data_root_display, 1)
         self.data_root_button = QPushButton("Choose folder…")
         self.data_root_button.clicked.connect(self._choose_data_root)
@@ -78,20 +165,27 @@ class ResearchWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_pull_tab(), "Collect data")
         self.tabs.addTab(self._build_mirror_tab(), "Compare mirrors")
+        self.tabs.addTab(self._build_csv_tab(), "View CSV")
         self.tabs.addTab(self._build_sanctions_tab(), "Optional context")
         layout.addWidget(self.tabs, 1)
 
         self.status = QLabel("Ready. Data files are saved locally in the selected research folder.")
+        self.status.setObjectName("statusText")
         layout.addWidget(self.status)
         self.progress_bar = QProgressBar()
+        self.progress_bar.setTextVisible(False)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         layout.addWidget(self.progress_bar)
+        activity = QGroupBox("Activity")
+        activity_layout = QVBoxLayout(activity)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setPlaceholderText("Activity and output paths will appear here.")
         self.log_view.setMaximumBlockCount(2000)
-        layout.addWidget(self.log_view, 1)
+        self.log_view.setMaximumHeight(145)
+        activity_layout.addWidget(self.log_view)
+        layout.addWidget(activity)
         self.setCentralWidget(root)
 
     def _build_pull_tab(self) -> QWidget:
@@ -121,6 +215,8 @@ class ResearchWindow(QMainWindow):
         reporter_box = QGroupBox("Reporters")
         reporter_layout = QVBoxLayout(reporter_box)
         self.reporters = QListWidget()
+        self.reporters.setMinimumHeight(220)
+        self.reporters.setUniformItemSizes(True)
         default_names = set(comtrade_pull.parse_list(comtrade_pull.DEFAULT_REPORTERS))
         for key in sorted(comtrade_pull.REPORTERS):
             item = QListWidgetItem(key.replace("_", " ").title())
@@ -129,6 +225,14 @@ class ResearchWindow(QMainWindow):
             item.setCheckState(Qt.CheckState.Checked if key in default_names else Qt.CheckState.Unchecked)
             self.reporters.addItem(item)
         reporter_layout.addWidget(self.reporters)
+        reporter_actions = QHBoxLayout()
+        select_default = QPushButton("Select defaults")
+        select_default.clicked.connect(self._select_default_reporters)
+        clear_reporters = QPushButton("Clear")
+        clear_reporters.clicked.connect(self._clear_reporters)
+        reporter_actions.addWidget(select_default)
+        reporter_actions.addWidget(clear_reporters)
+        reporter_layout.addLayout(reporter_actions)
         selector_row.addWidget(reporter_box, 1)
 
         flow_box = QGroupBox("Trade flows")
@@ -154,6 +258,7 @@ class ResearchWindow(QMainWindow):
         layout.addWidget(key_group)
 
         self.pull_button = QPushButton("Collect Comtrade data")
+        self.pull_button.setObjectName("primaryButton")
         self.pull_button.clicked.connect(self._start_pull)
         layout.addWidget(self.pull_button)
         return tab
@@ -179,9 +284,78 @@ class ResearchWindow(QMainWindow):
         note.setWordWrap(True)
         layout.addWidget(note)
         self.mirror_button = QPushButton("Create mirror comparison")
+        self.mirror_button.setObjectName("primaryButton")
         self.mirror_button.clicked.connect(self._start_compare)
         layout.addWidget(self.mirror_button)
         layout.addStretch(1)
+        return tab
+
+    def _build_csv_tab(self) -> QWidget:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        file_group = QGroupBox("Choose a local CSV")
+        file_layout = QVBoxLayout(file_group)
+        picker = QHBoxLayout()
+        self.csv_path = QLineEdit()
+        self.csv_path.setPlaceholderText("Select a CSV to inspect")
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._choose_view_csv)
+        picker.addWidget(self.csv_path, 1)
+        picker.addWidget(browse)
+        self.recent_csv = QComboBox()
+        self.recent_csv.setMinimumWidth(260)
+        self.recent_csv.currentIndexChanged.connect(self._recent_csv_selected)
+        refresh = QPushButton("Refresh files")
+        refresh.clicked.connect(self._refresh_csv_list)
+        self.open_csv_button = QPushButton("Open CSV")
+        self.open_csv_button.setObjectName("primaryButton")
+        self.open_csv_button.clicked.connect(self._start_csv_load)
+        recent_row = QHBoxLayout()
+        recent_row.addWidget(QLabel("Recent project CSVs"))
+        recent_row.addWidget(self.recent_csv, 1)
+        recent_row.addWidget(refresh)
+        recent_row.addWidget(self.open_csv_button)
+        file_layout.addLayout(picker)
+        file_layout.addLayout(recent_row)
+        layout.addWidget(file_group)
+
+        tools_row = QHBoxLayout()
+        self.csv_search = QLineEdit()
+        self.csv_search.setPlaceholderText("Search all columns…")
+        self.csv_search.setClearButtonEnabled(True)
+        self.csv_search.setEnabled(False)
+        self.csv_search.textChanged.connect(self._filter_csv)
+        tools_row.addWidget(self.csv_search, 1)
+        self.csv_summary = QLabel("Choose a CSV to see its rows and columns.")
+        self.csv_summary.setObjectName("tableSummary")
+        tools_row.addWidget(self.csv_summary)
+        layout.addLayout(tools_row)
+
+        self.csv_table = CopyableTableView()
+        self.csv_table.setAlternatingRowColors(True)
+        self.csv_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.csv_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.csv_table.setSortingEnabled(True)
+        self.csv_table.setWordWrap(False)
+        self.csv_table.verticalHeader().setDefaultSectionSize(30)
+        self.csv_table.verticalHeader().setVisible(False)
+        self.csv_model = CsvTableModel()
+        self.csv_proxy = QSortFilterProxyModel(self)
+        self.csv_proxy.setSourceModel(self.csv_model)
+        self.csv_proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.csv_proxy.setFilterKeyColumn(-1)
+        self.csv_proxy.setSortRole(Qt.ItemDataRole.UserRole)
+        self.csv_table.setModel(self.csv_proxy)
+        self.csv_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.csv_table.horizontalHeader().setStretchLastSection(True)
+        self.csv_table.setSortingEnabled(True)
+        layout.addWidget(self.csv_table, 1)
+
+        note = QLabel("Blank cells display as —. Select cells and press Ctrl+C to copy them with tabs between columns.")
+        note.setObjectName("mutedText")
+        layout.addWidget(note)
+        self._refresh_csv_list()
         return tab
 
     def _build_sanctions_tab(self) -> QWidget:
@@ -210,12 +384,91 @@ class ResearchWindow(QMainWindow):
         if path:
             self.mirror_input.setText(path)
 
+    def _choose_view_csv(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose CSV to view", str(self.data_root / "data"), "CSV files (*.csv)")
+        if path:
+            self.csv_path.setText(path)
+
+    def _refresh_csv_list(self) -> None:
+        if not hasattr(self, "recent_csv"):
+            return
+        self.recent_csv.blockSignals(True)
+        self.recent_csv.clear()
+        self.recent_csv.addItem("Choose a recent project file…", "")
+        search_roots = [self.data_root / "data" / "raw", self.data_root / "data" / "processed"]
+        files = []
+        for folder in search_roots:
+            if folder.exists():
+                files.extend(folder.glob("*.csv"))
+        files.sort(key=lambda item: item.stat().st_mtime, reverse=True)
+        for path in files[:100]:
+            label = f"{path.parent.name}  ·  {path.name}"
+            self.recent_csv.addItem(label, str(path))
+        self.recent_csv.blockSignals(False)
+        if not files:
+            self.csv_summary.setText("No CSV files found in this project's data folders yet.")
+
+    def _recent_csv_selected(self, index: int) -> None:
+        path = self.recent_csv.itemData(index)
+        if path:
+            self.csv_path.setText(path)
+
+    def _start_csv_load(self) -> None:
+        path = Path(self.csv_path.text().strip())
+        if not path.is_file():
+            QMessageBox.warning(self, "Choose a CSV", "Select an existing CSV file first.")
+            return
+        if path.stat().st_size > 300 * 1024 * 1024:
+            answer = QMessageBox.question(
+                self, "Large CSV", "This file is over 300 MB and may use substantial memory. Load it anyway?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self._start_task(load_csv, str(path), on_success=self._csv_loaded)
+
+    def _csv_loaded(self, frame: pd.DataFrame) -> None:
+        self.csv_model.replace_frame(frame)
+        self.csv_search.clear()
+        self.csv_search.setEnabled(True)
+        self.csv_table.setSortingEnabled(False)
+        self.csv_table.setSortingEnabled(True)
+        for column, name in enumerate(frame.columns):
+            self.csv_table.setColumnWidth(column, min(280, max(110, len(str(name)) * 10 + 24)))
+        self._update_csv_summary()
+        self.status.setText(f"Loaded {len(frame):,} rows from {Path(self.csv_path.text()).name}.")
+
+    def _filter_csv(self, text: str) -> None:
+        self.csv_proxy.setFilterFixedString(text)
+        self._update_csv_summary()
+
+    def _update_csv_summary(self) -> None:
+        total_rows = self.csv_model.rowCount()
+        visible_rows = self.csv_proxy.rowCount()
+        columns = self.csv_model.columnCount()
+        message = f"{total_rows:,} rows × {columns:,} columns"
+        if self.csv_search.text():
+            message += f"  ·  {visible_rows:,} matches"
+        self.csv_summary.setText(message)
+
+    def _select_default_reporters(self) -> None:
+        default_names = set(comtrade_pull.parse_list(comtrade_pull.DEFAULT_REPORTERS))
+        for index in range(self.reporters.count()):
+            item = self.reporters.item(index)
+            item.setCheckState(Qt.CheckState.Checked if item.data(Qt.ItemDataRole.UserRole) in default_names else Qt.CheckState.Unchecked)
+
+    def _clear_reporters(self) -> None:
+        for index in range(self.reporters.count()):
+            self.reporters.item(index).setCheckState(Qt.CheckState.Unchecked)
+
     def _choose_data_root(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Choose local research folder", str(self.data_root))
         if path:
             self.data_root = Path(path)
             os.environ["BALKAN_RESEARCH_HOME"] = str(self.data_root)
             self.data_root_display.setText(str(self.data_root))
+            self._refresh_csv_list()
 
     def _selected_reporters(self) -> list[str]:
         return [self.reporters.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.reporters.count())
@@ -255,12 +508,13 @@ class ResearchWindow(QMainWindow):
     def _start_sanctions(self) -> None:
         self._start_task(opensanctions_filter.run_filter)
 
-    def _start_task(self, operation: Callable, *args, with_progress: bool = False, **kwargs) -> None:
+    def _start_task(self, operation: Callable, *args, with_progress: bool = False, on_success=None, **kwargs) -> None:
         if self.task and self.task.isRunning():
             return
         self._set_busy(True)
         self.progress_bar.setValue(0)
         self.status.setText("Working…")
+        self.task_success_handler = on_success
         self.task = TaskThread(operation, *args, with_progress=with_progress, **kwargs)
         self.task.log_line.connect(self._append_log)
         self.task.progress.connect(self._set_progress)
@@ -277,7 +531,11 @@ class ResearchWindow(QMainWindow):
 
     def _task_completed(self, result: object) -> None:
         self._append_log(f"Completed: {result}")
-        self.status.setText("Completed. Review the log for output paths and data limitations.")
+        if self.task_success_handler:
+            self.task_success_handler(result)
+            self.task_success_handler = None
+        else:
+            self.status.setText("Completed. Review the log for output paths and data limitations.")
         self._set_busy(False)
 
     def _task_failed(self, error_type: str) -> None:
@@ -290,11 +548,42 @@ class ResearchWindow(QMainWindow):
         self.mirror_button.setEnabled(not busy)
         self.sanctions_button.setEnabled(not busy)
         self.data_root_button.setEnabled(not busy)
+        if hasattr(self, "open_csv_button"):
+            self.open_csv_button.setEnabled(not busy)
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Balkan Arms Trade Research")
+    app.setStyle("Fusion")
+    app.setStyleSheet("""
+        QWidget { background: #f4f7fb; color: #172033; font-family: Segoe UI; font-size: 10pt; }
+        QLabel#appTitle { font-size: 22pt; font-weight: 700; color: #14213d; }
+        QLabel#appSubtitle, QLabel#mutedText { color: #63718a; }
+        QLabel#notice { background: #eaf1fb; color: #304b72; border-left: 4px solid #4778b8; padding: 10px 14px; border-radius: 5px; }
+        QLabel#localBadge { background: #e3f4ec; color: #20734b; font-size: 8pt; font-weight: 700; padding: 7px 12px; border-radius: 10px; }
+        QLabel#statusText { color: #475569; padding: 2px 0; }
+        QLabel#tableSummary { color: #344767; font-weight: 600; padding-left: 12px; }
+        QTabWidget::pane { background: #ffffff; border: 1px solid #dbe3ee; border-radius: 8px; top: -1px; }
+        QTabBar::tab { background: transparent; color: #59677f; padding: 11px 18px; margin-right: 4px; border-bottom: 3px solid transparent; font-weight: 600; }
+        QTabBar::tab:selected { color: #1d4f91; border-bottom: 3px solid #3478c8; }
+        QGroupBox { background: #ffffff; border: 1px solid #dbe3ee; border-radius: 8px; margin-top: 14px; padding: 14px; font-weight: 600; }
+        QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #344767; }
+        QLineEdit, QComboBox, QListWidget, QPlainTextEdit, QTableView { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px; selection-background-color: #dceaff; selection-color: #17325c; }
+        QLineEdit:focus, QComboBox:focus { border: 1px solid #4a83c3; }
+        QPushButton { background: #edf2f8; color: #263750; border: 1px solid #d2dce8; border-radius: 5px; padding: 8px 13px; font-weight: 600; }
+        QPushButton:hover { background: #e1eaf5; }
+        QPushButton:disabled { color: #97a3b4; background: #f1f3f6; }
+        QPushButton#primaryButton { background: #245f9e; color: #ffffff; border: 1px solid #245f9e; padding: 10px 16px; }
+        QPushButton#primaryButton:hover { background: #1d4f87; }
+        QProgressBar { background: #e5ebf2; border: none; border-radius: 3px; height: 6px; }
+        QProgressBar::chunk { background: #3c83c9; border-radius: 3px; }
+        QHeaderView::section { background: #edf2f8; color: #344767; border: none; border-right: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; padding: 8px; font-weight: 700; }
+        QTableView { gridline-color: #e8edf3; alternate-background-color: #f7f9fc; padding: 0; }
+        QScrollBar:vertical { background: transparent; width: 12px; margin: 0; }
+        QScrollBar::handle:vertical { background: #c4cfdd; min-height: 28px; border-radius: 5px; }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+    """)
     window = ResearchWindow()
     window.show()
     return app.exec()

@@ -73,7 +73,7 @@ For full UN Comtrade data, create an API key through the official UN Comtrade AP
 - `notes/source-register.csv` — source, dataset, and retrieval metadata.
 - `scripts/comtrade_pull.py` — UN Comtrade preview / key-backed pull.
 - `scripts/mirror_compare.py` — reproducible mirror-data comparison.
-- `app.py` — local PySide6 desktop interface for data pulls, mirror comparison, and optional OpenSanctions filtering.
+- `app.py` — local PySide6 desktop interface for data pulls, mirror comparisons, searchable CSV viewing, and optional OpenSanctions filtering.
 - `scripts/build-exe.ps1` — installs app dependencies in `.venv` and creates the Windows distribution folder.
 - `docs/windows-user-guide.md` — how to run the app and where it writes local files.
 - `scripts/opensanctions_filter.py` — optional local country filter for the current OpenSanctions targets CSV.

@@ -19,6 +19,10 @@ Preview responses can be incomplete. Check the manifest before interpreting resu
 
 Choose a Comtrade CSV that contains both export and import flows. The comparison is saved to `data\processed\mirror_comparison.csv` by default. A difference is a reporting discrepancy to investigate, not proof of diversion.
 
+## View CSV data
+
+Open **View CSV**, choose a file or select one of the recent CSVs from the project's `data\raw` and `data\processed` folders, then click **Open CSV**. Search filters all columns; click a column heading to sort. Blank fields display as an em dash, while numeric zero remains `0`. Select cells and press **Ctrl+C** to copy them into a spreadsheet. Large files over 300 MB require confirmation before loading.
+
 ## Optional context lookup
 
 The OpenSanctions action downloads the current simplified CSV and writes a country-code filtered copy under `data\processed`. Check its current reuse terms before using or publishing that output. A match is not evidence of arms-trade involvement.

@@ -2,7 +2,7 @@
 
 ## Recommendation
 
-Build a local-first Windows desktop app in **PySide6**, with the data retrieval and analysis functions kept in reusable modules. The initial interface is now in `app.py` and provides Comtrade pulls, mirror comparisons, and an optional OpenSanctions filter. This machine has no Visual Studio `dumpbin` toolchain, so the first build uses PyInstaller standalone-folder mode. If a supported MSVC toolchain is available later, Qt for Python's `pyside6-deploy` is another path and uses Nuitka underneath.
+Build a local-first Windows desktop app in **PySide6**, with the data retrieval and analysis functions kept in reusable modules. The initial interface is now in `app.py` and provides Comtrade pulls, mirror comparisons, searchable/sortable CSV viewing, and an optional OpenSanctions filter. This machine has no Visual Studio `dumpbin` toolchain, so the first build uses PyInstaller standalone-folder mode. If a supported MSVC toolchain is available later, Qt for Python's `pyside6-deploy` is another path and uses Nuitka underneath.
 
 This keeps the app usable without hosting project data online. A single `.exe` is possible, but a folder containing the executable and its runtime files is easier to inspect, troubleshoot, and update. Either form still needs internet access for live Comtrade requests and still needs a valid local API credential for key-backed requests.
 
@@ -20,8 +20,9 @@ This keeps the app usable without hosting project data online. A single `.exe` i
 1. **Data pull:** select reporters, years, HS codes, export/import flow, and preview or authenticated mode. Show record cap, missing reporter-years, and request parameters before saving.
 2. **Progress and logs:** run network work outside the UI thread; show progress, retries, errors, and a copyable audit log.
 3. **Mirror comparison:** select a downloaded file and produce a comparison table with missing values distinct from zero. Label discrepancies as leads, never findings of diversion.
-4. **Source desk:** maintain source URLs, publication/retrieval dates, notes, and report citations.
-5. **Export:** save locally as CSV and Markdown. Keep raw source files and credentials local; do not silently upload them.
+4. **CSV viewer:** search across columns, sort by headers, copy selected cells, and make blank values visually distinct from zero.
+5. **Source desk:** maintain source URLs, publication/retrieval dates, notes, and report citations.
+6. **Export:** save locally as CSV and Markdown. Keep raw source files and credentials local; do not silently upload them.
 
 The app stores data under a user-selected project folder rather than the installation directory, which may be read-only. Its key field is memory-only; a local `.env` file in the chosen data folder is also supported. Credentials stay outside code and the public repository.
 
