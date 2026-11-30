@@ -1,100 +1,87 @@
-# Research Report — [working title]
+# Balkan Arms Trade Research
 
-> **Status:** Draft template. No findings or datasets have been published in this document yet.
-> **Last updated:** YYYY-MM-DD
-> **Report version:** 0.1
+A public-source research project on reported conventional arms and ammunition transfers in the Western Balkans and selected neighboring states. The work begins with customs data and published investigations. It does not claim to measure illicit trade directly.
 
-## Executive summary
+## Research question
 
-[In a few sentences, state the research question, period and geography, the main result, and the most important limitation. Complete this section only after the analysis is documented below.]
+What do public trade statistics and documented investigations show about reported arms and ammunition transfers involving the Western Balkans and selected Black Sea / Eastern European neighbors, and where are the limits of those records?
 
-## Research question and scope
+## Working scope
 
-- **Primary question:** [What specific question does this report address?]
-- **Geographic scope:** [Countries or defined region]
-- **Period covered:** [Start year–end year]
-- **Transfer or commodity scope:** [Classification system and codes, with descriptions]
-- **Included sources/data:** [What is covered]
-- **Out of scope:** [What is not covered]
+- **Core comparison group:** Serbia, Bosnia and Herzegovina, Albania, Montenegro, and North Macedonia; Kosovo is included in the qualitative reading plan. The current UN Comtrade reporter reference table does not list Kosovo as a reporting area.
+- **Initial neighboring reporters:** Bulgaria, Romania, Moldova, Ukraine, and Georgia.
+- **Russian-border context:** consider a separate, later phase for Belarus, Finland, Norway, Estonia, Latvia, Lithuania, Poland, Georgia, Azerbaijan, Kazakhstan, and the Russian Federation. Do not mix this comparison group into the initial analysis without narrowing the question.
+- **Initial data categories:** HS headings 9301–9306, queried as separate codes. Always record the classification and source-provided description.
+- **Time window:** start with 2014 through the latest complete year available for each reporter. The first command examples use 2022 as a small orientation pull.
 
-## Key terms
+Country membership and code mappings are research choices, not findings. Check the source register and current UN Comtrade reporter reference before each data pull.
 
-[Define terms such as reported export, reported import, mirror-data difference, quantity, value, and any classification codes. Avoid treating statistical discrepancies as proof of illicit activity.]
+## Start from zero on Windows PowerShell
 
-## Data and sources
+Install Python 3.12 and Git using official installers or winget. Open a new PowerShell window and run:
 
-List each dataset and source used. Preserve the original publisher, dataset/version, URL, retrieval date, and applicable reuse terms.
+~~~powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\setup.ps1
+.\.venv\Scripts\Activate.ps1
+~~~
 
-| ID | Dataset or source | Publisher | Version / period | URL | Retrieved | Use and limitations |
-|---|---|---|---|---|---|---|
-| D01 | [Name] | [Publisher] | [Version/years] | [URL] | YYYY-MM-DD | [Use, coverage, caveats] |
+The setup script creates a project-local virtual environment and installs the packages in requirements.txt. It does not require administrator access or a Linux VM.
 
-### Published reports and primary records
+For full UN Comtrade data, create an API key through the official UN Comtrade API portal. Keep it private in a local .env file copied from .env.example; .env is ignored by Git. Without a key, the pull script uses the public preview route, which returns at most 500 rows per request and may be incomplete.
 
-| ID | Title | Publisher | Publication date | URL | Relevant section / claim |
-|---|---|---|---|---|---|
-| S01 | [Title] | [Publisher] | YYYY-MM-DD | [URL] | [Page, table, or paragraph] |
+## Initial workflow
 
-## Method
+1. Read SEESAC and Small Arms Survey regional material, then register each exact source and publication date in notes/source-register.csv.
+2. Pull one year, reporter, HS heading, and trade flow at a time:
 
-Describe the steps so another reader can reproduce them.
+~~~powershell
+python scripts/comtrade_pull.py --years 2022 --commodities 9306 --flows X,M
+~~~
 
-1. [How the source data was obtained and filtered]
-2. [How classifications, currencies, units, and missing values were handled]
-3. [How records were matched or compared]
-4. [How results were checked against source documents]
+   The default reporters are Serbia, Bosnia and Herzegovina, Bulgaria, Romania, Ukraine, and Moldova. Outputs and a request manifest go to ignored data/raw/.
+3. Expand reporters, years, or commodity codes in small batches. Inspect the manifest's possibly_truncated field before using any preview result.
+4. Compare exporter records with the partner's mirror import records:
 
-- **Code / notebook:** [Repository path and commit or release]
-- **Environment:** [Operating system, language, package versions]
-- **Reproduction steps:** [Commands or workflow]
+~~~powershell
+python scripts/mirror_compare.py --input data/raw/comtrade_<your-file>.csv
+~~~
 
-## Findings
+   The output is written to ignored data/processed/.
+5. If useful for background due diligence, fetch and locally filter OpenSanctions' current targets export:
 
-Report observations first, then explain interpretation separately. Cite source IDs for every substantive claim.
+~~~powershell
+python scripts/opensanctions_filter.py
+~~~
 
-### Finding 1 — [Short, neutral title]
+   A sanctions or PEP-list match is not evidence that an entity participated in arms trafficking. Verify each match against the originating authority and other primary records.
+6. Write source-linked observations and limitations in reports/research-report.md. Do not describe a mirror-data gap as proof of diversion or illicit activity.
 
-- **Observation:** [What the data directly shows]
-- **Evidence:** [Dataset rows, table/figure, or cited records]
-- **Interpretation:** [What the observation may mean, and plausible alternatives]
-- **Confidence:** [High / medium / low, with reason]
-- **Limitations:** [Coverage, reporting lags, classification, missingness, or other caveats]
+## Repository map
 
-[Duplicate this section for each finding.]
+- reports/research-report.md — public, evolving report; currently a scoped draft with no findings.
+- notes/research-log.md — dated work log.
+- notes/source-register.csv — source, dataset, and retrieval metadata.
+- scripts/comtrade_pull.py — UN Comtrade preview / key-backed pull.
+- scripts/mirror_compare.py — reproducible mirror-data comparison.
+- scripts/opensanctions_filter.py — optional local country filter for the current OpenSanctions targets CSV.
+- data/raw/ and data/processed/ — local data folders, excluded from Git by default.
 
-## Tables and figures
+## Interpretation and publication rules
 
-[Insert clearly labeled tables or figures. Include units, time period, definitions, source IDs, and notes on missing or estimated values.]
+- Comtrade records declared trade, not illicit activity. Coverage, revisions, classification, national reporting practice, partner attribution, and reporting lags vary.
+- A mirror gap is a discrepancy to investigate. It can reflect timing, valuation, freight, classification, routing, or reporting differences; it is not proof of diversion.
+- Keep verified facts, claims made by sources, and hypotheses visibly separate.
+- Cite exact source records and preserve retrieval dates. Check reuse terms before republishing downloaded data.
+- Do not publish private-person dossiers, unsupported allegations, confidential information, or operational details that could facilitate trafficking or evasion.
+- Keep API keys, raw source extracts, and processed entity-level files out of this public repository.
 
-## Limitations and uncertainty
+## Reference links
 
-[Explain reporting gaps, revisions, possible misclassification, differences in national reporting practices, currency/quantity issues, and what the available data cannot establish. Separate verified facts, source-reported claims, and hypotheses.]
-
-## Conclusions and next steps
-
-[Answer the research question in proportion to the evidence. List follow-up checks without presenting leads as established facts.]
-
-## Data availability and reuse
-
-- **Derived data in this repository:** [Paths, or “None”]
-- **Original source data:** [Links and access conditions; do not rehost material without checking its terms]
-- **Transformations:** [Scripts or documented steps]
-- **License:** [Specify a license only after checking source-data terms and selecting one for original work]
-
-## Research integrity and publication notes
-
-- Use public, lawful sources and cite them accurately.
-- Do not include personal data about private individuals or unsupported allegations.
-- Do not publish details that could expose confidential sources or facilitate trafficking or evasion.
-- Treat anomalies as leads for verification, not proof of illicit conduct.
-- Keep an audit trail of changes to the data and analysis.
-
-## References
-
-[Full references for all source IDs cited above.]
-
-## Change log
-
-| Version | Date | Changes |
-|---|---|---|
-| 0.1 | YYYY-MM-DD | Initial report template |
+- [UN Comtrade API documentation](https://comtrade.un.org/en/api-docs)
+- [UN Comtrade reporter reference table](https://comtradeapi.un.org/files/v1/app/reference/Reporters.json)
+- [UN Comtrade preview limits](https://uncomtrade.org/docs/what-is-data-preview/)
+- [OpenSanctions bulk data and reuse notes](https://www.opensanctions.org/docs/bulk/updates/)
+- [SIPRI Arms Transfers Database](https://www.sipri.org/databases/armstransfers)
+- [SEESAC](https://www.seesac.org/)
+- [Small Arms Survey](https://www.smallarmssurvey.org/)
