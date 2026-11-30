@@ -4,6 +4,7 @@ from __future__ import annotations
 import inspect
 import os
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 
@@ -23,7 +24,59 @@ from PySide6.QtWidgets import (
 from scripts import Cancelled, comtrade_pull, mirror_compare, opensanctions_filter
 
 ROOT = Path(__file__).resolve().parent
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
+
+CURRENCY_FIELDS = {
+    "primaryvalue", "exportvalue", "mirrorimportvalue", "absolute_gap",
+    "tradevalue", "fobvalue", "cifvalue",
+}
+
+FIELD_DESCRIPTIONS = {
+    "period": "Annual reporting year. The value 2022 means trade reported for calendar year 2022.",
+    "reportercode": "UN Comtrade numeric code for the country or area submitting this record. Use reporterDesc for its name.",
+    "partnercode": "UN Comtrade numeric code for the trade partner. Partner code 0 means World, an aggregate rather than one country.",
+    "exportercode": "Exporter’s UN Comtrade reporter code: the country that submitted the export (X) report. In this comparison, see reporterDesc for its name.",
+    "importercode": "Importer’s UN Comtrade partner code in the exporter’s record. In this comparison, see partnerDesc for its name.",
+    "cmdcode": "Commodity classification code (HS when the extract uses HS). Use cmdDesc for the exact description and classification revision. For example, HS 9306 is a broad ammunition and munitions heading, not one specific weapon or shipment.",
+    "flowcode": "Trade direction as reported by the selected reporter: X = exports; M = imports.",
+    "reporterdesc": "Name of the country or area that submitted the source record.",
+    "partnerdesc": "Name of the trading partner assigned in the source record.",
+    "cmddesc": "Commodity description supplied by Comtrade for the code and classification used in this record.",
+    "primaryvalue": "UN Comtrade primary trade value in current U.S. dollars (USD), not inflation-adjusted. Imports use CIF value when available, otherwise FOB; exports use FOB. Country reporting practices may differ.",
+    "exportvalue": "Exporter-reported export value, taken from the export record’s primaryValue, in current USD. It is the exporter’s declaration, generally FOB-valued.",
+    "mirrorimportvalue": "Partner-reported mirror import value, taken from the import record’s primaryValue, in current USD. It may include freight and insurance (CIF) when reported.",
+    "absolute_gap": "Absolute difference between exportValue and mirrorImportValue, in current USD. It is calculated only where the values are available.",
+    "gap_pct_of_mirror_import": "Signed percentage difference: (exportValue − mirrorImportValue) ÷ mirrorImportValue × 100. Not defined when the mirror value is zero or missing.",
+    "comparison_status": "Whether the comparison file contains both directional reports, only the exporter’s X record, or only the partner’s mirror M record. A missing side is not proof that no trade occurred.",
+    "possibly_truncated": "True when the returned number of records reached the request cap. Review the manifest; completeness is not established by this flag alone.",
+    "maxrecords": "Maximum rows requested for this individual API request, not the number of rows in the complete dataset.",
+    "mode": "Retrieval route recorded for this request: public preview or key-backed final data.",
+}
+
+FIELD_LABELS = {
+    "reportercode": "reporterCode", "partnercode": "partnerCode",
+    "exportercode": "exporterCode", "importercode": "importerCode",
+    "cmdcode": "cmdCode", "flowcode": "flowCode",
+    "reporterdesc": "reporterDesc", "partnerdesc": "partnerDesc", "cmddesc": "cmdDesc",
+    "primaryvalue": "primaryValue (USD)", "exportvalue": "exportValue (USD)",
+    "mirrorimportvalue": "mirrorImportValue (USD)", "absolute_gap": "absolute_gap (USD)",
+    "gap_pct_of_mirror_import": "gap_pct_of_mirror_import", "maxrecords": "maxRecords",
+}
+
+
+def _format_usd(value: object) -> str | None:
+    """Format a numeric USD display value without changing the source cell."""
+    raw = str(value).strip().replace(",", "")
+    if not raw:
+        return None
+    try:
+        amount = Decimal(raw)
+    except (InvalidOperation, ValueError):
+        return None
+    if not amount.is_finite():
+        return None
+    rounded = f"{abs(amount):,.2f}"
+    return f"-${rounded}" if amount < 0 else f"${rounded}"
 
 
 class CsvTableModel(QAbstractTableModel):
@@ -43,9 +96,15 @@ class CsvTableModel(QAbstractTableModel):
         if not index.isValid():
             return None
         value = self.frame.iat[index.row(), index.column()]
+        column_name = str(self.frame.columns[index.column()])
+        column_key = column_name.casefold()
         if role == Qt.ItemDataRole.DisplayRole:
             text = str(value)
-            return text if text else "—"
+            if not text:
+                return "—"
+            if column_key in CURRENCY_FIELDS:
+                return _format_usd(text) or text
+            return text
         if role == Qt.ItemDataRole.UserRole:
             text = str(value)
             try:
@@ -53,14 +112,36 @@ class CsvTableModel(QAbstractTableModel):
             except (ValueError, TypeError):
                 return text.casefold()
         if role == Qt.ItemDataRole.ToolTipRole:
-            return str(value)
+            raw = str(value)
+            description = FIELD_DESCRIPTIONS.get(column_key)
+            companion = {
+                "reportercode": "reporterDesc", "exportercode": "reporterDesc",
+                "partnercode": "partnerDesc", "importercode": "partnerDesc",
+                "cmdcode": "cmdDesc",
+            }.get(column_key)
+            if companion and companion in self.frame.columns:
+                related = str(self.frame.at[index.row(), companion]).strip()
+                if related:
+                    description = f"{related}\n\n{description or ''}".strip()
+            parts = [f"{column_name}: {raw}"]
+            if description:
+                parts.append(description)
+            return "\n\n".join(parts)
         return None
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal:
+            if section >= len(self.frame.columns):
+                return ""
+            column_name = str(self.frame.columns[section])
+            column_key = column_name.casefold()
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return FIELD_DESCRIPTIONS.get(column_key, column_name)
+            if role == Qt.ItemDataRole.DisplayRole:
+                return f"{column_name} (USD)" if column_key in CURRENCY_FIELDS else column_name
+            return None
         if role != Qt.ItemDataRole.DisplayRole:
             return None
-        if orientation == Qt.Orientation.Horizontal:
-            return str(self.frame.columns[section]) if section < len(self.frame.columns) else ""
         return str(section + 1)
 
     def replace_frame(self, frame: pd.DataFrame) -> None:
@@ -406,6 +487,9 @@ class ResearchWindow(QMainWindow):
         self.csv_popout_button = QPushButton("Open larger table ↗")
         self.csv_popout_button.clicked.connect(self._open_csv_popout)
         tools_row.addWidget(self.csv_popout_button)
+        guide_button = QPushButton("Field & code guide")
+        guide_button.clicked.connect(self._open_data_guide)
+        tools_row.addWidget(guide_button)
         layout.addLayout(tools_row)
 
         self.csv_table = CopyableTableView()
@@ -432,8 +516,9 @@ class ResearchWindow(QMainWindow):
         self.csv_popout_summary: QLabel | None = None
         layout.addWidget(self.csv_table, 1)
 
-        note = QLabel("Comtrade CSV guide: reporter = country making the report; partner = its reported trade partner; period = year; cmdCode = HS code; flowCode X/M = exports/imports; primaryValue = the reported trade value field (check source metadata for units and valuation). Check the manifest for query settings and possible truncation. Blank means not reported in this file, not zero. Select cells and press Ctrl+C to copy.")
+        note = QLabel("Money columns show current U.S. dollars in this viewer; the CSV file keeps the original numeric values. Hover over a cell or column heading for its definition, or open Field & code guide. Blank means not reported in this file, not zero.")
         note.setObjectName("mutedText")
+        note.setWordWrap(True)
         layout.addWidget(note)
         self._refresh_csv_list()
         return tab
@@ -489,6 +574,74 @@ class ResearchWindow(QMainWindow):
         self.csv_popout_search = search
         self.csv_popout_summary = summary
         dialog.finished.connect(self._csv_popout_closed)
+        dialog.showMaximized()
+
+    def _open_data_guide(self) -> None:
+        rows = [(FIELD_LABELS.get(name, name), meaning) for name, meaning in FIELD_DESCRIPTIONS.items()]
+        frame = self.csv_model.frame
+        code_pairs = (
+            ("cmdCode", "cmdDesc", "HS commodity"),
+            ("reporterCode", "reporterDesc", "reporter country"),
+            ("exporterCode", "reporterDesc", "exporter country"),
+            ("partnerCode", "partnerDesc", "partner country"),
+            ("importerCode", "partnerDesc", "importer country"),
+        )
+        seen: set[tuple[str, str, str]] = set()
+        for code_column, description_column, label in code_pairs:
+            if code_column not in frame.columns or description_column not in frame.columns:
+                continue
+            pairs = frame[[code_column, description_column]].drop_duplicates().head(300)
+            for code, description in pairs.itertuples(index=False, name=None):
+                code, description = str(code).strip(), str(description).strip()
+                if code and description and (code_column, code, description) not in seen:
+                    rows.append((f"{label}: {code}", description))
+                    seen.add((code_column, code, description))
+
+        dialog = QDialog(self, Qt.WindowType.Window)
+        dialog.setWindowTitle("Field and code guide — Balkan Arms Trade Research")
+        dialog.setMinimumSize(820, 520)
+        dialog.resize(1040, 700)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("Understand the fields and codes")
+        heading.setObjectName("appTitle")
+        layout.addWidget(heading)
+        note = QLabel(
+            "Values are reported trade amounts in current USD, not inflation-adjusted dollars or a verified price per item. Import values use CIF when available, otherwise FOB; "
+            "exports generally use FOB. That difference can contribute to mirror gaps. Country and HS codes identify classifications; "
+            "they do not identify a named shipment. For codes in the open CSV, this guide includes the descriptions supplied alongside them."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("notice")
+        layout.addWidget(note)
+        links = QLabel(
+            '<a href="https://unstats.un.org/unsd/classifications/Econ/Detail/EN/32/9306">Official UN Statistics HS 9306 description</a>'
+            ' &nbsp;·&nbsp; <a href="https://comtradeapi.un.org/files/v1/app/reference/Reporters.json">UN Comtrade numeric country codes</a>'
+            ' &nbsp;·&nbsp; <a href="https://uncomtrade.org/docs/conversion-factors-and-current-constant-value/">USD and current-dollar values</a>'
+            ' &nbsp;·&nbsp; <a href="https://uncomtrade.org/docs/trade-valuation/">CIF / FOB valuation</a>'
+        )
+        links.setOpenExternalLinks(True)
+        links.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        layout.addWidget(links)
+
+        search = QLineEdit()
+        search.setPlaceholderText("Search fields, codes, country names, or descriptions…")
+        search.setClearButtonEnabled(True)
+        layout.addWidget(search)
+        table = CopyableTableView()
+        table.setAlternatingRowColors(True)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        table.verticalHeader().setVisible(False)
+        model = CsvTableModel(pd.DataFrame(rows, columns=["Field or code", "Meaning"]))
+        proxy = QSortFilterProxyModel(dialog)
+        proxy.setSourceModel(model)
+        proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        proxy.setFilterKeyColumn(-1)
+        table.setModel(proxy)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        layout.addWidget(table, 1)
+        search.textChanged.connect(proxy.setFilterFixedString)
         dialog.showMaximized()
 
     def _csv_popout_closed(self, _result: int) -> None:

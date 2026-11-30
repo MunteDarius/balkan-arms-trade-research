@@ -25,7 +25,9 @@ Choose a Comtrade CSV that contains both export and import flows. The comparison
 
 ## View CSV data
 
-Open **View CSV**, choose a file or select one of the recent CSVs from the project's `data\raw` and `data\processed` folders, then click **Open CSV**. Search filters all columns; click a column heading to sort. Blank fields display as an em dash, while numeric zero remains `0`. Select cells and press **Ctrl+C** to copy them into a spreadsheet. Large files over 300 MB require confirmation before loading.
+Open **View CSV**, choose a file or select one of the recent CSVs from the project's `data\raw` and `data\processed` folders, then click **Open CSV**. Search filters all columns; click a column heading to sort. In the viewer, Comtrade value fields such as `exportValue` and `mirrorImportValue` display as current U.S. dollars (USD); the underlying CSV remains numeric. These are current, not inflation-adjusted, dollars. Imports are valued CIF when available, otherwise FOB; exports generally use FOB, so compare values with care.
+
+Hover over a column heading or cell for a definition. Click **Field & code guide** for a searchable dictionary and for country/product code descriptions present in the open file. For example, HS `9306` is a broad heading for ammunition and munitions categories; the exact wording depends on the HS revision, so use the row's `cmdDesc` and classification metadata. `reporterCode`/`exporterCode` and `partnerCode`/`importerCode` are UN Comtrade numeric country identifiers; their `reporterDesc` and `partnerDesc` fields show the names. The CSV file preserves its original numeric values. Blank fields display as an em dash, while numeric zero displays as `$0.00` for dollar columns and `0` for other numeric columns. Large files over 300 MB require confirmation before loading.
 
 ## Optional context lookup
 

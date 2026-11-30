@@ -8,7 +8,7 @@ A public-source research project on reported conventional arms and ammunition tr
 
 ## Desktop app releases
 
-The [Releases page](https://github.com/MunteDarius/balkan-arms-trade-research/releases) hosts the downloadable Windows builds. The current app adds a visible preview versus key-backed mode indicator, clearer explanations of Comtrade and mirror results, and safer key-file detection. The first release, **v1.0.0**, introduced the dark desktop interface, Comtrade collection, mirror comparison, searchable CSV viewer, optional context tools, and enlarged pop-out windows.
+The [Releases page](https://github.com/MunteDarius/balkan-arms-trade-research/releases) hosts the downloadable Windows builds. The current app formats Comtrade monetary fields in USD in the viewer, provides hover definitions and a searchable field/code guide, and includes the preview versus key-backed mode indicator. The first release, **v1.0.0**, introduced the dark desktop interface, Comtrade collection, mirror comparison, searchable CSV viewer, optional context tools, and enlarged pop-out windows.
 
 ## Research question
 
