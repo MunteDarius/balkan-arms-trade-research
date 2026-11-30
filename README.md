@@ -28,6 +28,15 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The setup script creates a project-local virtual environment and installs the packages in `requirements.txt`. It does not require administrator access or a Linux VM.
 
+To install the desktop UI dependencies and build the first Windows executable distribution folder:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\build-exe.ps1
+```
+
+The default build uses PyInstaller standalone-folder mode. For a single-file build, run `.\scripts\build-exe.ps1 -Mode onefile`. The executable does not contain Comtrade extracts or API keys. The folder build includes runtime files; keep the folder together when moving or sharing the app. The one-file build extracts its bundled runtime at launch and may start more slowly.
+
 For full UN Comtrade data, create an API key through the official UN Comtrade API portal. Keep it private in a local `.env` file copied from `.env.example`; `.env` is ignored by Git. Without a key, the pull script uses the public preview route, which returns at most 500 rows per request and may be incomplete.
 
 ## Initial workflow
@@ -64,6 +73,9 @@ For full UN Comtrade data, create an API key through the official UN Comtrade AP
 - `notes/source-register.csv` — source, dataset, and retrieval metadata.
 - `scripts/comtrade_pull.py` — UN Comtrade preview / key-backed pull.
 - `scripts/mirror_compare.py` — reproducible mirror-data comparison.
+- `app.py` — local PySide6 desktop interface for data pulls, mirror comparison, and optional OpenSanctions filtering.
+- `scripts/build-exe.ps1` — installs app dependencies in `.venv` and creates the Windows distribution folder.
+- `docs/windows-user-guide.md` — how to run the app and where it writes local files.
 - `scripts/opensanctions_filter.py` — optional local country filter for the current OpenSanctions targets CSV.
 - `scripts/exploratory/` — scripts captured from the first PowerShell analysis session; exploratory and not yet refactored into the main CLI.
 - `docs/ui-and-exe-options.md` — proposed local desktop UI and Windows packaging path.

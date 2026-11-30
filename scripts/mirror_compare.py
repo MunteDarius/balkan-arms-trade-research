@@ -12,18 +12,19 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, help="CSV produced by scripts/comtrade_pull.py")
-    parser.add_argument("--output", help="Output path (default: data/processed/mirror_comparison.csv)")
-    args = parser.parse_args()
+def get_data_root() -> Path:
+    import os
+    return Path(os.environ.get("BALKAN_RESEARCH_HOME", ROOT)).expanduser().resolve()
 
-    input_path = Path(args.input)
+
+def run_compare(input_path: str | Path, output_path: str | Path | None = None, log=print) -> Path:
+    data_root = get_data_root()
+    input_path = Path(input_path)
     if not input_path.is_absolute():
-        input_path = ROOT / input_path
-    output_path = Path(args.output) if args.output else ROOT / "data" / "processed" / "mirror_comparison.csv"
+        input_path = data_root / input_path
+    output_path = Path(output_path) if output_path else data_root / "data" / "processed" / "mirror_comparison.csv"
     if not output_path.is_absolute():
-        output_path = ROOT / output_path
+        output_path = data_root / output_path
 
     frame = pd.read_csv(input_path, dtype={"reporterCode": "string", "partnerCode": "string", "cmdCode": "string", "period": "string", "flowCode": "string"})
     required = {"reporterCode", "partnerCode", "cmdCode", "period", "flowCode", "primaryValue"}
@@ -61,8 +62,17 @@ def main() -> int:
     merged = merged.drop(columns="_merge").sort_values(keys, kind="stable")
     output_path.parent.mkdir(parents=True, exist_ok=True)
     merged.to_csv(output_path, index=False, encoding="utf-8")
-    print(f"Wrote {len(merged)} bilateral comparison rows to {output_path}")
-    print("Interpret differences as reporting discrepancies for verification, not evidence of illicit activity.")
+    log(f"Wrote {len(merged)} bilateral comparison rows to {output_path}")
+    log("Interpret differences as reporting discrepancies for verification, not evidence of illicit activity.")
+    return output_path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True, help="CSV produced by scripts/comtrade_pull.py")
+    parser.add_argument("--output", help="Output path (default: data/processed/mirror_comparison.csv)")
+    args = parser.parse_args()
+    run_compare(args.input, args.output)
     return 0
 
 

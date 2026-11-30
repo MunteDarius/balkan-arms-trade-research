@@ -2,7 +2,7 @@
 
 ## Recommendation
 
-Build a local-first Windows desktop app in **PySide6**, with the data retrieval and analysis functions kept in a separate Python package. Package the first usable version as a Windows distribution folder using Qt for Python's `pyside6-deploy`; consider its `--mode onefile` option only after the folder build works reliably. Qt for Python documents `pyside6-deploy` as its recommended deployment path and uses Nuitka underneath.
+Build a local-first Windows desktop app in **PySide6**, with the data retrieval and analysis functions kept in reusable modules. The initial interface is now in `app.py` and provides Comtrade pulls, mirror comparisons, and an optional OpenSanctions filter. This machine has no Visual Studio `dumpbin` toolchain, so the first build uses PyInstaller standalone-folder mode. If a supported MSVC toolchain is available later, Qt for Python's `pyside6-deploy` is another path and uses Nuitka underneath.
 
 This keeps the app usable without hosting project data online. A single `.exe` is possible, but a folder containing the executable and its runtime files is easier to inspect, troubleshoot, and update. Either form still needs internet access for live Comtrade requests and still needs a valid local API credential for key-backed requests.
 
@@ -23,14 +23,14 @@ This keeps the app usable without hosting project data online. A single `.exe` i
 4. **Source desk:** maintain source URLs, publication/retrieval dates, notes, and report citations.
 5. **Export:** save locally as CSV and Markdown. Keep raw source files and credentials local; do not silently upload them.
 
-The app should store data under a user-selected project folder rather than the installation directory, which may be read-only. Keep credentials outside code and outside the public repository; offer a setting that reads an environment variable or Windows Credential Manager.
+The app stores data under a user-selected project folder rather than the installation directory, which may be read-only. Its key field is memory-only; a local `.env` file in the chosen data folder is also supported. Credentials stay outside code and the public repository.
 
 ## Packaging and release sequence
 
-1. Separate API/data logic from command-line entry points so both CLI and UI call the same functions.
-2. Build the UI and run it from the existing Python environment.
-3. Make a Windows standalone-folder build and verify it on a clean Windows account or machine without Python installed.
-4. Only then compare the single-file build for startup time, size, and antivirus/SmartScreen behavior.
+1. Separate API/data logic from command-line entry points so both CLI and UI call the same functions. The Comtrade pull, mirror comparison, and OpenSanctions scripts now expose callable operations for the app.
+2. Install app dependencies and build with `scripts/build-exe.ps1` (standalone folder by default; `-Mode onefile` builds one `.exe`).
+3. Verify the Windows standalone-folder build on a clean Windows account or machine without Python installed.
+4. The build script supports `-Mode onefile` for a single-file build; compare its startup time, size, and antivirus/SmartScreen behavior with the standalone folder.
 5. Add versioning, a license inventory, a source-data reuse review, and signed releases if distributing beyond the project owner.
 
 Packaging bundles Python and dependencies; it does not make source data redistributable or remove API terms. UN Comtrade's usage agreement restricts redistribution/publication of database material except where expressly permitted. Do not ship the downloaded Comtrade CSVs or PDFs inside a public executable without checking their reuse terms and permissions.

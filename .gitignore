@@ -2,6 +2,10 @@
 .venv/
 __pycache__/
 *.py[cod]
+build/
+dist/
+*.dist/
+*.spec
 
 # Secrets and local configuration
 .env

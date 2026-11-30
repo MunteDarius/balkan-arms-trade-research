@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 import requests
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "https://data.opensanctions.org/datasets/latest/default/targets.simple.csv"
@@ -18,9 +19,10 @@ REGION_CODES = {
 }
 
 
-def main() -> int:
-    raw_dir = ROOT / "data" / "raw"
-    processed_dir = ROOT / "data" / "processed"
+def run_filter(*, log=print) -> tuple[Path, Path]:
+    data_root = Path(os.environ.get("BALKAN_RESEARCH_HOME", ROOT)).expanduser().resolve()
+    raw_dir = data_root / "data" / "raw"
+    processed_dir = data_root / "data" / "processed"
     raw_dir.mkdir(parents=True, exist_ok=True)
     processed_dir.mkdir(parents=True, exist_ok=True)
     raw_path = raw_dir / "opensanctions_targets.simple.csv"
@@ -43,9 +45,14 @@ def main() -> int:
     mask = frame["countries"].str.upper().str.contains(pattern, regex=True, na=False)
     selected = frame.loc[mask, wanted_columns].copy()
     selected.to_csv(output_path, index=False, encoding="utf-8")
-    print(f"Downloaded source: {raw_path}")
-    print(f"Matched {len(selected)} rows by country-code field: {output_path}")
-    print("This broad list includes sanctions/PEP targets and other risk-associated entities; it does not imply any arms-trafficking connection.")
+    log(f"Downloaded source: {raw_path}")
+    log(f"Matched {len(selected)} rows by country-code field: {output_path}")
+    log("This broad list includes sanctions/PEP targets and other risk-associated entities; it does not imply any arms-trafficking connection.")
+    return raw_path, output_path
+
+
+def main() -> int:
+    run_filter()
     return 0
 
 
