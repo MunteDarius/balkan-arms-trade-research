@@ -1,6 +1,14 @@
 # Balkan Arms Trade Research
 
+[![Download the Windows app](https://img.shields.io/badge/Download-Windows%20App-2563eb?logo=windows&logoColor=white)](https://github.com/MunteDarius/balkan-arms-trade-research/releases/latest/download/BalkanArmsResearch.exe) [View all releases](https://github.com/MunteDarius/balkan-arms-trade-research/releases)
+
+**Windows users:** click **Download the Windows app** above, then open `BalkanArmsResearch.exe`. For the folder-based portable build, download `BalkanArmsResearch-Portable-Windows.zip` from the [latest release](https://github.com/MunteDarius/balkan-arms-trade-research/releases/latest).
+
 A public-source research project on reported conventional arms and ammunition transfers in the Western Balkans and selected neighboring states. The work begins with customs data and published investigations. It does not claim to measure illicit trade directly.
+
+## Desktop app releases
+
+The [Releases page](https://github.com/MunteDarius/balkan-arms-trade-research/releases) hosts the downloadable Windows builds. The first release, **v1.0.0**, includes the dark desktop interface, Comtrade data collection, mirror comparison, searchable CSV viewer, optional context tools, and enlarged pop-out table and activity windows. Release notes list the included files and their intended use.
 
 ## Research question
 
