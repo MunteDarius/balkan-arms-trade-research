@@ -1,0 +1,5 @@
+# Python dependencies for the research scripts
+pandas>=2.2,<4
+requests>=2.32,<3
+python-dotenv>=1.0,<2
+comtradeapicall==1.4.0

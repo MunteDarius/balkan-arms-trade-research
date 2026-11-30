@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Downloaded or derived datasets (check source licenses before sharing)
+data/raw/**
+data/processed/**
