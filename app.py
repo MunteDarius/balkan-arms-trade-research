@@ -10,8 +10,9 @@ from typing import Callable
 import pandas as pd
 from PySide6.QtCore import (
     QAbstractTableModel, QSortFilterProxyModel, QThread, Signal, Qt, QStandardPaths,
+    QUrl,
 )
-from PySide6.QtGui import QKeySequence, QPalette, QColor
+from PySide6.QtGui import QDesktopServices, QKeySequence, QPalette, QColor
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog,
     QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 from scripts import Cancelled, comtrade_pull, mirror_compare, opensanctions_filter
 
 ROOT = Path(__file__).resolve().parent
+APP_VERSION = "1.2.0"
 
 
 class CsvTableModel(QAbstractTableModel):
@@ -132,7 +134,7 @@ class TaskThread(QThread):
 class ResearchWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Balkan Arms Trade Research")
+        self.setWindowTitle(f"Balkan Arms Trade Research — v{APP_VERSION}")
         self.resize(1180, 860)
         self.setMinimumSize(960, 720)
         self.task: TaskThread | None = None
@@ -294,12 +296,36 @@ class ResearchWindow(QMainWindow):
         self.api_key.setPlaceholderText("Leave blank to use the selected folder's .env or public preview")
         self.api_key.setToolTip("Used only for this run. The app does not save the key.")
         key_layout.addWidget(self.api_key)
-        key_note = QLabel("The key is passed to the data request in memory and is not written to the repository.")
+        self.api_mode_status = QLabel()
+        self.api_mode_status.setObjectName("apiModeStatus")
+        self.api_mode_status.setWordWrap(True)
+        key_layout.addWidget(self.api_mode_status)
+        key_note = QLabel("Keys are only used in memory. Put SUBSCRIPTION_KEY=your_key in a .env file inside the selected local data folder, or enter a key for one run. Never share a key in chat or commit it to GitHub.")
         key_note.setWordWrap(True)
         key_note.setObjectName("mutedText")
         key_layout.addWidget(key_note)
-        key_group.setMinimumHeight(112)
+        key_actions = QHBoxLayout()
+        key_actions.addStretch(1)
+        check_key = QPushButton("Check key status")
+        check_key.clicked.connect(lambda: self._update_api_mode_status())
+        key_actions.addWidget(check_key)
+        open_data_folder = QPushButton("Open data folder")
+        open_data_folder.clicked.connect(self._open_data_folder)
+        key_actions.addWidget(open_data_folder)
+        key_layout.addLayout(key_actions)
+        key_group.setMinimumHeight(170)
         layout.addWidget(key_group)
+
+        collection_help = QLabel(
+            "What this shows: each row is a country’s annual customs report for a partner and HS code. "
+            "X means the selected reporter reported exports; M means it reported imports. These are aggregate trade records, "
+            "not vessel, container, or shipment tracking. No returned rows do not prove zero trade."
+        )
+        collection_help.setWordWrap(True)
+        collection_help.setObjectName("notice")
+        layout.addWidget(collection_help)
+        self.api_key.textChanged.connect(lambda _text: self._update_api_mode_status())
+        self._update_api_mode_status()
 
         self.pull_button = QPushButton("Collect Comtrade data")
         self.pull_button.setObjectName("primaryButton")
@@ -327,7 +353,7 @@ class ResearchWindow(QMainWindow):
         self.mirror_output.setPlaceholderText("Leave blank for data/processed/mirror_comparison.csv")
         form.addRow("Output file", self.mirror_output)
         layout.addLayout(form)
-        note = QLabel("This pairs exporter-reported exports with mirror imports by year, HS code, and partner. Missing values stay missing; discrepancies are not proof of diversion.")
+        note = QLabel("What this shows: exporter-reported exports (X) paired with the partner’s importer-reported imports (M) for the same year, HS code, and country pair. Both reports, one-sided reports, and value gaps are reporting patterns to investigate. Gaps can reflect timing, valuation, routing, classification, or reporting practices; they are not proof of diversion.")
         note.setWordWrap(True)
         layout.addWidget(note)
         self.mirror_button = QPushButton("Create mirror comparison")
@@ -406,7 +432,7 @@ class ResearchWindow(QMainWindow):
         self.csv_popout_summary: QLabel | None = None
         layout.addWidget(self.csv_table, 1)
 
-        note = QLabel("Blank cells display as —. Select cells and press Ctrl+C to copy them with tabs between columns.")
+        note = QLabel("Comtrade CSV guide: reporter = country making the report; partner = its reported trade partner; period = year; cmdCode = HS code; flowCode X/M = exports/imports; primaryValue = the reported trade value field (check source metadata for units and valuation). Check the manifest for query settings and possible truncation. Blank means not reported in this file, not zero. Select cells and press Ctrl+C to copy.")
         note.setObjectName("mutedText")
         layout.addWidget(note)
         self._refresh_csv_list()
@@ -616,6 +642,33 @@ class ResearchWindow(QMainWindow):
             os.environ["BALKAN_RESEARCH_HOME"] = str(self.data_root)
             self.data_root_display.setText(str(self.data_root))
             self._refresh_csv_list()
+            self._update_api_mode_status()
+
+    def _open_data_folder(self) -> None:
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.data_root)))
+
+    def _update_api_mode_status(self, override_source: str | None = None) -> None:
+        typed = self.api_key.text().strip() if hasattr(self, "api_key") else ""
+        _key, source = comtrade_pull.resolve_subscription_key(
+            typed or None, self.data_root / ".env",
+        )
+        if override_source:
+            source = override_source
+        if source == "no key detected":
+            self.api_mode_status.setProperty("mode", "preview")
+            self.api_mode_status.setText(
+                "PUBLIC PREVIEW — this run will request up to 500 rows per query and may return incomplete data. "
+                f"No key found. Expected key file: {self.data_root / '.env'}"
+            )
+        else:
+            self.api_mode_status.setProperty("mode", "key")
+            self.api_mode_status.setText(
+                "KEY-BACKED MODE — this run will use Comtrade’s final-data endpoint, requesting up to 100,000 rows per query. "
+                f"Key source: {source}. Access depends on key validity and subscription entitlements; a response at the cap may be truncated."
+            )
+        self.api_mode_status.style().unpolish(self.api_mode_status)
+        self.api_mode_status.style().polish(self.api_mode_status)
 
     def _selected_reporters(self) -> list[str]:
         return [self.reporters.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.reporters.count())
@@ -637,6 +690,10 @@ class ResearchWindow(QMainWindow):
         key = self.api_key.text()
         self.api_key.clear()
         output = self.output_path.text().strip() or None
+        if output and not Path(output).suffix:
+            output += ".csv"
+            self.output_path.setText(output)
+        self._update_api_mode_status("entered for this run" if key.strip() else None)
         self._start_task(
             comtrade_pull.run_pull, years=years, reporter_names=reporters,
             commodity_codes=codes, flows=flows, output=output,
@@ -723,6 +780,7 @@ class ResearchWindow(QMainWindow):
         else:
             self.status.setText("Completed. Review the log for output paths and data limitations.")
         self._set_busy(False)
+        self._update_api_mode_status()
 
     def _task_failed(self, error_type: str) -> None:
         if error_type == "Cancelled":
@@ -735,6 +793,7 @@ class ResearchWindow(QMainWindow):
             self._append_log(f"Operation failed ({error_type}). No credential or request detail was displayed.")
             self.status.setText("Operation failed. Check inputs and connectivity, then try again.")
         self._set_busy(False)
+        self._update_api_mode_status()
 
     def _set_busy(self, busy: bool) -> None:
         self.pull_button.setEnabled(not busy)
@@ -771,6 +830,9 @@ def main() -> int:
         QLabel#appTitle { font-size: 22pt; font-weight: 700; color: #f8fafc; }
         QLabel#appSubtitle, QLabel#mutedText { color: #a8b4c7; }
         QLabel#notice { background: #17283d; color: #c5dcfa; border-left: 4px solid #60a5fa; padding: 10px 14px; border-radius: 5px; }
+        QLabel#apiModeStatus { padding: 10px 12px; border-radius: 6px; font-weight: 700; }
+        QLabel#apiModeStatus[mode="preview"] { background: #3a2a12; color: #fde68a; border: 1px solid #a16207; }
+        QLabel#apiModeStatus[mode="key"] { background: #12352b; color: #a7f3d0; border: 1px solid #15803d; }
         QLabel#localBadge { background: #12352b; color: #86efac; font-size: 8pt; font-weight: 700; padding: 7px 12px; border-radius: 10px; }
         QLabel#statusText { color: #cbd5e1; padding: 2px 0; }
         QLabel#tableSummary { color: #cbd5e1; font-weight: 600; padding-left: 12px; }

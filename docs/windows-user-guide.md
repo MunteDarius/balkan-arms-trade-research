@@ -4,22 +4,24 @@
 
 Run `BalkanArmsResearch.exe`. The single-file build includes Python and the app libraries. No Python installation is required on the machine where it runs.
 
-On first launch, the app proposes `Documents\BalkanArmsTradeResearch` as its local data folder. You can choose another folder at the top of the window. Data and manifests are written under that folder's `data` subfolders; nothing is uploaded by the app.
+On first launch, the app proposes `Documents\BalkanArmsTradeResearch` as its local data folder. You can choose another folder at the top of the window. Data and manifests are written under that folder's `data` subfolders; nothing is uploaded by the app. A `.env` key file belongs directly inside the selected data folder, for example `Documents\BalkanArmsTradeResearch\.env` (not directly in `Documents`).
 
 The app uses a dark theme. The **Collect data** form scrolls vertically so its controls remain accessible on shorter displays or when Windows display scaling is increased. In **View CSV**, choose **Open larger table** for a full-window table with larger text; its search stays synchronized with the main tab. Use **Open larger log** beside the Activity panel for a full-window, live-updating log.
 
 ## Collect Comtrade data
 
+Each returned row is a country’s annual customs report for a trade partner and HS code. `X` is the reporter’s export declaration and `M` is its import declaration. These are aggregate country-pair records; they do not track vessels, containers, or individual shipments. An empty response means no rows came back for that request, not that trade was definitely zero.
+
 1. Enter one or more years or a range, such as `2022` or `2014:2023`.
 2. Select reporter countries, HS codes, and export/import flows. The initial code is 9306.
-3. Leave the key field empty for the public preview or enter a key for this run. The field is masked and the app does not save it. Alternatively, a local `.env` file in the selected data folder can contain `SUBSCRIPTION_KEY=...`.
+3. Check the colored mode notice before collecting. **PUBLIC PREVIEW** requests at most 500 rows per query and may be incomplete. **KEY-BACKED MODE** requests up to 100,000 rows per query from the final-data endpoint, subject to your key being valid and entitled to that data. Even a key-backed response that reaches its cap may be truncated; a key does not guarantee every extract is complete. A key entered in the field is used for one run only. To save it locally, use **Open data folder** and create a file named `.env` there with one line: `SUBSCRIPTION_KEY=your_key`. The app never shows or logs the key value.
 4. Choose a CSV path or leave it blank for a timestamped file in `data\raw`. A companion manifest records request parameters, retrieval time, response status, and possible truncation.
 
-Preview responses can be incomplete. Check the manifest before interpreting results. The app labels missing values as missing; it does not turn them into zero.
+Check the activity log for the actual mode and the companion manifest for each request’s mode, row count, response status, and possible truncation. The app labels missing values as missing; it does not turn them into zero.
 
 ## Compare mirrors
 
-Choose a Comtrade CSV that contains both export and import flows. The comparison is saved to `data\processed\mirror_comparison.csv` by default. A difference is a reporting discrepancy to investigate, not proof of diversion.
+Choose a Comtrade CSV that contains both export and import flows. The comparison pairs an exporter’s reported `X` with its partner’s mirror `M` for the same year, HS code, and country pair. The comparison is saved to `data\processed\mirror_comparison.csv` by default. Differences can reflect timing, valuation, routing, classification, or reporting practices; they are leads for review, not proof of diversion.
 
 ## View CSV data
 

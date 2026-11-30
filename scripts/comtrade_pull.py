@@ -15,7 +15,7 @@ from pathlib import Path
 
 import comtradeapicall as ct
 import pandas as pd
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 try:
@@ -98,6 +98,24 @@ def _interruptible_sleep(seconds: float, should_cancel) -> bool:
         time.sleep(min(0.1, remaining))
 
 
+def resolve_subscription_key(
+    subscription_key: str | None = None, env_file: str | Path | None = None,
+) -> tuple[str | None, str]:
+    """Resolve a key without printing or persisting it; return its source label too."""
+    typed_key = (subscription_key or "").strip()
+    if typed_key:
+        return typed_key, "entered for this run"
+    process_key = (os.getenv("SUBSCRIPTION_KEY") or "").strip()
+    if process_key:
+        return process_key, "Windows environment"
+    path = Path(env_file) if env_file else ROOT / ".env"
+    if path.is_file():
+        file_key = (dotenv_values(path, interpolate=False).get("SUBSCRIPTION_KEY") or "").strip()
+        if file_key:
+            return file_key, "selected data folder .env"
+    return None, "no key detected"
+
+
 def _cancelled_manifest_rows(jobs, *, mode: str, max_records: int, pulled_at: str) -> list[dict[str, object]]:
     return [
         {
@@ -144,7 +162,6 @@ def run_pull(
     log=print, progress=None, should_cancel=None,
 ) -> tuple[Path, Path]:
     """Run the pull for both the CLI and desktop UI; return data and manifest paths."""
-    load_dotenv(Path(env_file) if env_file else ROOT / ".env")
     unknown = [name for name in reporter_names if name.lower() not in REPORTERS]
     if unknown:
         raise ValueError(f"Unknown reporter name(s): {', '.join(unknown)}")
@@ -155,10 +172,14 @@ def run_pull(
     if not years or not reporter_names or not flows:
         raise ValueError("Select at least one year, reporter, and flow.")
 
-    key = (subscription_key or os.getenv("SUBSCRIPTION_KEY") or "").strip() or None
+    key, key_source = resolve_subscription_key(subscription_key, env_file)
     max_records = DEFAULT_MAX_RECORDS if key else PREVIEW_MAX_RECORDS
     mode = "key-backed" if key else "public preview"
-    log(f"Mode: {mode}; maxRecords={max_records}. Preview responses can be incomplete.")
+    log(f"Mode: {mode}; maxRecords={max_records} per request; key source: {key_source}.")
+    if key:
+        log("Key-backed access is subject to Comtrade key validity and subscription entitlements; reaching the row cap may still mean truncation.")
+    else:
+        log("Public preview responses are limited and may be incomplete.")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     data_root = get_data_root()

@@ -8,7 +8,7 @@ A public-source research project on reported conventional arms and ammunition tr
 
 ## Desktop app releases
 
-The [Releases page](https://github.com/MunteDarius/balkan-arms-trade-research/releases) hosts the downloadable Windows builds. The first release, **v1.0.0**, includes the dark desktop interface, Comtrade data collection, mirror comparison, searchable CSV viewer, optional context tools, and enlarged pop-out table and activity windows. Release notes list the included files and their intended use.
+The [Releases page](https://github.com/MunteDarius/balkan-arms-trade-research/releases) hosts the downloadable Windows builds. The current app adds a visible preview versus key-backed mode indicator, clearer explanations of Comtrade and mirror results, and safer key-file detection. The first release, **v1.0.0**, introduced the dark desktop interface, Comtrade collection, mirror comparison, searchable CSV viewer, optional context tools, and enlarged pop-out windows.
 
 ## Research question
 
@@ -45,7 +45,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 The default build uses PyInstaller standalone-folder mode. For a single-file build, run `.\scripts\build-exe.ps1 -Mode onefile`. The executable does not contain Comtrade extracts or API keys. The folder build includes runtime files; keep the folder together when moving or sharing the app. The one-file build extracts its bundled runtime at launch and may start more slowly.
 
-For full UN Comtrade data, create an API key through the official UN Comtrade API portal. Keep it private in a local `.env` file copied from `.env.example`; `.env` is ignored by Git. Without a key, the pull script uses the public preview route, which returns at most 500 rows per request and may be incomplete.
+The app collects **aggregate annual customs reports** by reporter, partner, and HS product code. `X` is a reporter’s export declaration and `M` its import declaration. These records cannot identify or follow a vessel, container, or named shipment. A mirror comparison pairs one country’s export declaration with its partner’s import declaration; a gap is a reporting discrepancy to investigate, not proof of diversion.
+
+For key-backed Comtrade requests, create a key through the official UN Comtrade API portal and keep it private. In the app, choose **Open data folder** and create `.env` directly inside the selected local data folder (by default `Documents\BalkanArmsTradeResearch\.env`) with `SUBSCRIPTION_KEY=your_key`. The app shows **PUBLIC PREVIEW** if no key is detected (up to 500 rows per query, possibly incomplete) and **KEY-BACKED MODE** when a key is detected (requests up to 100,000 rows per query). Key validity and subscription entitlements still apply; reaching the cap may indicate truncation. Check the activity log and request manifest for the actual mode and completeness flags. `.env` is ignored by Git, and the app never logs the key value.
 
 ## Initial workflow
 
