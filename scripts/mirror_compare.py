@@ -5,19 +5,24 @@ A mirror gap is a lead for follow-up, not proof of diversion or illicit trade.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-
+try:
+    from scripts import Cancelled
+except ImportError:
+    sys.path.insert(0, str(ROOT))
+    from scripts import Cancelled
 
 def get_data_root() -> Path:
     import os
     return Path(os.environ.get("BALKAN_RESEARCH_HOME", ROOT)).expanduser().resolve()
 
 
-def run_compare(input_path: str | Path, output_path: str | Path | None = None, log=print) -> Path:
+def run_compare(input_path: str | Path, output_path: str | Path | None = None, log=print, should_cancel=None) -> Path:
     data_root = get_data_root()
     input_path = Path(input_path)
     if not input_path.is_absolute():
@@ -26,11 +31,13 @@ def run_compare(input_path: str | Path, output_path: str | Path | None = None, l
     if not output_path.is_absolute():
         output_path = data_root / output_path
 
+    if should_cancel and should_cancel():
+        raise Cancelled()
     frame = pd.read_csv(input_path, dtype={"reporterCode": "string", "partnerCode": "string", "cmdCode": "string", "period": "string", "flowCode": "string"})
     required = {"reporterCode", "partnerCode", "cmdCode", "period", "flowCode", "primaryValue"}
     missing = sorted(required - set(frame.columns))
     if missing:
-        raise SystemExit(f"Input is missing required UN Comtrade columns: {', '.join(missing)}")
+        raise ValueError(f"Input is missing required UN Comtrade columns: {', '.join(missing)}")
 
     frame["reporterCode"] = frame["reporterCode"].str.replace(r"\.0$", "", regex=True)
     frame["partnerCode"] = frame["partnerCode"].str.replace(r"\.0$", "", regex=True)
@@ -72,7 +79,12 @@ def main() -> int:
     parser.add_argument("--input", required=True, help="CSV produced by scripts/comtrade_pull.py")
     parser.add_argument("--output", help="Output path (default: data/processed/mirror_comparison.csv)")
     args = parser.parse_args()
-    run_compare(args.input, args.output)
+    try:
+        run_compare(args.input, args.output)
+    except Cancelled:
+        return 130
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     return 0
 
 

@@ -1,6 +1,7 @@
 """Local desktop interface for the Balkan Arms Trade Research workflow."""
 from __future__ import annotations
 
+import inspect
 import os
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QPushButton, QScrollArea, QTabWidget, QTableView, QVBoxLayout, QWidget,
 )
 
-from scripts import comtrade_pull, mirror_compare, opensanctions_filter
+from scripts import Cancelled, comtrade_pull, mirror_compare, opensanctions_filter
 
 ROOT = Path(__file__).resolve().parent
 
@@ -103,15 +104,28 @@ class TaskThread(QThread):
         self.with_progress = with_progress
 
     def run(self) -> None:
+        kwargs = dict(self.kwargs)
         try:
-            self.kwargs["log"] = self.log_line.emit
+            kwargs["log"] = self.log_line.emit
             if self.with_progress:
-                self.kwargs["progress"] = self.progress.emit
-            result = self.operation(*self.args, **self.kwargs)
+                kwargs["progress"] = self.progress.emit
+            try:
+                params = inspect.signature(self.operation).parameters
+            except (TypeError, ValueError):
+                params = {}
+            if "should_cancel" in params:
+                kwargs["should_cancel"] = self.isInterruptionRequested
+            result = self.operation(*self.args, **kwargs)
             self.completed.emit(result)
-        except Exception as exc:  # Do not put request URLs or credentials in UI errors.
+        except Cancelled:
+            self.failed.emit("Cancelled")
+        except SystemExit:
+            self.failed.emit("SystemExit")
+        except Exception as exc:
+            # Do not put request URLs, exception text, or credentials in UI errors.
             self.failed.emit(type(exc).__name__)
         finally:
+            kwargs.pop("subscription_key", None)
             self.kwargs.pop("subscription_key", None)
 
 
@@ -176,7 +190,14 @@ class ResearchWindow(QMainWindow):
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        layout.addWidget(self.progress_bar)
+        progress_row = QHBoxLayout()
+        progress_row.addWidget(self.progress_bar, 1)
+        self.cancel_button = QPushButton("Stop")
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.setToolTip("Finish the current request, then halt. Partial files may be saved.")
+        self.cancel_button.clicked.connect(self._cancel_task)
+        progress_row.addWidget(self.cancel_button)
+        layout.addLayout(progress_row)
         activity = QGroupBox("Activity")
         activity_layout = QVBoxLayout(activity)
         activity_actions = QHBoxLayout()
@@ -636,6 +657,7 @@ class ResearchWindow(QMainWindow):
 
     def _start_task(self, operation: Callable, *args, with_progress: bool = False, on_success=None, **kwargs) -> None:
         if self.task and self.task.isRunning():
+            QMessageBox.information(self, "Job running", "Wait for the current job to finish, or click Stop.")
             return
         self._set_busy(True)
         self.progress_bar.setValue(0)
@@ -647,6 +669,42 @@ class ResearchWindow(QMainWindow):
         self.task.completed.connect(self._task_completed)
         self.task.failed.connect(self._task_failed)
         self.task.start()
+
+    def _cancel_task(self) -> None:
+        if not self.task or not self.task.isRunning():
+            return
+        self.task.requestInterruption()
+        self.cancel_button.setEnabled(False)
+        self.status.setText("Stopping… the current request will finish, then the job will halt.")
+        self._append_log("Stop requested. The current network request may still finish.")
+
+    def closeEvent(self, event) -> None:
+        if self.task and self.task.isRunning():
+            answer = QMessageBox.question(
+                self,
+                "Job running",
+                "A job is still running. Stop it and exit?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
+            self.task.requestInterruption()
+            self.status.setText("Stopping before exit…")
+            if not self.task.wait(10000):
+                QMessageBox.warning(
+                    self,
+                    "Still working",
+                    "The job has not finished stopping. Wait a moment, then close again.",
+                )
+                event.ignore()
+                return
+        if self.csv_popout is not None:
+            self.csv_popout.close()
+        if self.activity_popout is not None:
+            self.activity_popout.close()
+        event.accept()
 
     def _append_log(self, text: str) -> None:
         self.log_view.appendPlainText(text)
@@ -667,8 +725,15 @@ class ResearchWindow(QMainWindow):
         self._set_busy(False)
 
     def _task_failed(self, error_type: str) -> None:
-        self._append_log(f"Operation failed ({error_type}). No credential or request detail was displayed.")
-        self.status.setText("Operation failed. Check inputs and connectivity, then try again.")
+        if error_type == "Cancelled":
+            self._append_log("Stopped by user. Partial output may have been saved; review the log for paths.")
+            self.status.setText("Stopped. Review the log if partial files were written.")
+        elif error_type == "ValueError":
+            self._append_log("Operation failed (ValueError). Check that the input file has the required columns.")
+            self.status.setText("Operation failed. Check the selected file and try again.")
+        else:
+            self._append_log(f"Operation failed ({error_type}). No credential or request detail was displayed.")
+            self.status.setText("Operation failed. Check inputs and connectivity, then try again.")
         self._set_busy(False)
 
     def _set_busy(self, busy: bool) -> None:
@@ -678,6 +743,8 @@ class ResearchWindow(QMainWindow):
         self.data_root_button.setEnabled(not busy)
         if hasattr(self, "open_csv_button"):
             self.open_csv_button.setEnabled(not busy)
+        if hasattr(self, "cancel_button"):
+            self.cancel_button.setEnabled(busy)
 
 
 def main() -> int:

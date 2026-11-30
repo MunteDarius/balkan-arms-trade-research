@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import time
 from datetime import datetime, timezone
+from itertools import product
 from pathlib import Path
 
 import comtradeapicall as ct
@@ -16,6 +18,12 @@ import pandas as pd
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+try:
+    from scripts import Cancelled
+except ImportError:  # python scripts/comtrade_pull.py
+    sys.path.insert(0, str(ROOT))
+    from scripts import Cancelled
+
 REPORTERS = {
     "albania": "8",
     "bosnia": "70",
@@ -69,6 +77,41 @@ def parse_years(value: str) -> list[str]:
     return list(dict.fromkeys(years))
 
 
+def _stop(should_cancel) -> bool:
+    return bool(should_cancel and should_cancel())
+
+
+def _interruptible_sleep(seconds: float, should_cancel) -> bool:
+    """Sleep in short steps so a stop request is noticed before the next call.
+
+    Returns True if the caller should halt.
+    """
+    if seconds <= 0:
+        return _stop(should_cancel)
+    deadline = time.monotonic() + seconds
+    while True:
+        if _stop(should_cancel):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(0.1, remaining))
+
+
+def _cancelled_manifest_rows(jobs, *, mode: str, max_records: int, pulled_at: str) -> list[dict[str, object]]:
+    return [
+        {
+            "requested_reporter": reporter_name,
+            "reporterCode": REPORTERS[reporter_name.lower()],
+            "period": period, "cmdCode": commodity, "flowCode": flow,
+            "mode": mode, "maxRecords": max_records, "retrieved_at_utc": pulled_at,
+            "status": "cancelled", "record_count": 0, "possibly_truncated": False,
+            "detail": "Stopped by user before this request",
+        }
+        for reporter_name, period, commodity, flow in jobs
+    ]
+
+
 def fetch_one(*, key: str | None, period: str, reporter: str, commodity: str, flow: str, max_records: int):
     common = dict(
         typeCode="C",
@@ -98,7 +141,7 @@ def run_pull(
     *, years: list[str], reporter_names: list[str], commodity_codes: list[str],
     flows: list[str], sleep_seconds: float = 1.1, output: str | Path | None = None,
     subscription_key: str | None = None, env_file: str | Path | None = None,
-    log=print, progress=None,
+    log=print, progress=None, should_cancel=None,
 ) -> tuple[Path, Path]:
     """Run the pull for both the CLI and desktop UI; return data and manifest paths."""
     load_dotenv(Path(env_file) if env_file else ROOT / ".env")
@@ -129,49 +172,55 @@ def run_pull(
 
     frames: list[pd.DataFrame] = []
     manifest: list[dict[str, object]] = []
-    request_count = len(years) * len(reporter_names) * len(commodity_codes) * len(flows)
-    completed = 0
-    for reporter_name in reporter_names:
+    jobs = list(product(reporter_names, years, commodity_codes, flows))
+    request_count = len(jobs)
+    stopped = False
+    for index, (reporter_name, period, commodity, flow) in enumerate(jobs):
+        if _stop(should_cancel) or (index > 0 and _interruptible_sleep(sleep_seconds, should_cancel)):
+            stopped = True
+            pulled_at = datetime.now(timezone.utc).isoformat()
+            manifest.extend(_cancelled_manifest_rows(
+                jobs[index:], mode=mode, max_records=max_records, pulled_at=pulled_at,
+            ))
+            log(f"Stopped by user after {index} of {request_count} requests. Saving partial output.")
+            break
+        completed = index + 1
         reporter_code = REPORTERS[reporter_name.lower()]
-        for period in years:
-            for commodity in commodity_codes:
-                for flow in flows:
-                    completed += 1
-                    if completed > 1 and sleep_seconds > 0:
-                        time.sleep(sleep_seconds)
-                    pulled_at = datetime.now(timezone.utc).isoformat()
-                    row: dict[str, object] = {
-                        "requested_reporter": reporter_name, "reporterCode": reporter_code,
-                        "period": period, "cmdCode": commodity, "flowCode": flow,
-                        "mode": mode, "maxRecords": max_records, "retrieved_at_utc": pulled_at,
-                    }
-                    try:
-                        result, actual_mode = fetch_one(
-                            key=key, period=period, reporter=reporter_code,
-                            commodity=commodity, flow=flow, max_records=max_records,
-                        )
-                        row["mode"] = actual_mode
-                        if result is None:
-                            row.update(status="no_response", record_count=0, possibly_truncated=False, detail="No dataframe returned")
-                            log(f"[{completed}/{request_count}] No response: {reporter_name} {period} HS {commodity} {flow}")
-                        else:
-                            frame = pd.DataFrame(result)
-                            row["record_count"] = len(frame)
-                            row["possibly_truncated"] = len(frame) >= max_records
-                            row["status"] = "ok" if len(frame) else "empty"
-                            row["detail"] = "At or above requested row cap; completeness is not established" if len(frame) >= max_records else ""
-                            if not frame.empty:
-                                frame["requested_reporter"] = reporter_name
-                                frame["retrieval_mode"] = actual_mode
-                                frame["retrieved_at_utc"] = pulled_at
-                                frames.append(frame)
-                            log(f"[{completed}/{request_count}] {row['status']}: {reporter_name} {period} HS {commodity} {flow} ({len(frame)} rows)")
-                    except Exception as exc:  # avoid logging exception text that could expose a key
-                        row.update(status="error", record_count=0, possibly_truncated=False, detail=type(exc).__name__)
-                        log(f"[{completed}/{request_count}] Request failed: {reporter_name} {period} HS {commodity} {flow}: {type(exc).__name__}")
-                    manifest.append(row)
-                    if progress:
-                        progress(completed, request_count)
+        pulled_at = datetime.now(timezone.utc).isoformat()
+        row: dict[str, object] = {
+            "requested_reporter": reporter_name, "reporterCode": reporter_code,
+            "period": period, "cmdCode": commodity, "flowCode": flow,
+            "mode": mode, "maxRecords": max_records, "retrieved_at_utc": pulled_at,
+        }
+        try:
+            result, actual_mode = fetch_one(
+                key=key, period=period, reporter=reporter_code,
+                commodity=commodity, flow=flow, max_records=max_records,
+            )
+            row["mode"] = actual_mode
+            if result is None:
+                row.update(status="no_response", record_count=0, possibly_truncated=False, detail="No dataframe returned")
+                log(f"[{completed}/{request_count}] No response: {reporter_name} {period} HS {commodity} {flow}")
+            else:
+                frame = pd.DataFrame(result)
+                row["record_count"] = len(frame)
+                row["possibly_truncated"] = len(frame) >= max_records
+                row["status"] = "ok" if len(frame) else "empty"
+                row["detail"] = "At or above requested row cap; completeness is not established" if len(frame) >= max_records else ""
+                if not frame.empty:
+                    frame["requested_reporter"] = reporter_name
+                    frame["retrieval_mode"] = actual_mode
+                    frame["retrieved_at_utc"] = pulled_at
+                    frames.append(frame)
+                log(f"[{completed}/{request_count}] {row['status']}: {reporter_name} {period} HS {commodity} {flow} ({len(frame)} rows)")
+        except Cancelled:
+            raise
+        except Exception as exc:  # avoid logging exception text that could expose a key
+            row.update(status="error", record_count=0, possibly_truncated=False, detail=type(exc).__name__)
+            log(f"[{completed}/{request_count}] Request failed: {reporter_name} {period} HS {commodity} {flow}: {type(exc).__name__}")
+        manifest.append(row)
+        if progress:
+            progress(completed, request_count)
 
     if frames:
         pd.concat(frames, ignore_index=True, sort=False).to_csv(output_path, index=False, encoding="utf-8")
@@ -180,6 +229,8 @@ def run_pull(
     pd.DataFrame(manifest).to_csv(manifest_path, index=False, encoding="utf-8")
     log(f"Data: {output_path}")
     log(f"Manifest: {manifest_path}")
+    if stopped:
+        raise Cancelled()
     return output_path, manifest_path
 
 
@@ -197,6 +248,8 @@ def main() -> int:
         run_pull(years=years, reporter_names=parse_list(args.reporters),
                  commodity_codes=parse_list(args.commodities), flows=parse_list(args.flows),
                  sleep_seconds=args.sleep, output=args.output)
+    except Cancelled:
+        return 130
     except ValueError as exc:
         parser.error(str(exc))
     return 0

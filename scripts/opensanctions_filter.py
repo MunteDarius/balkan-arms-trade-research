@@ -5,13 +5,19 @@ arms trafficking. Keep both downloaded files out of the public repository.
 """
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 import pandas as pd
 import requests
-import os
 
 ROOT = Path(__file__).resolve().parents[1]
+try:
+    from scripts import Cancelled
+except ImportError:
+    sys.path.insert(0, str(ROOT))
+    from scripts import Cancelled
 URL = "https://data.opensanctions.org/datasets/latest/default/targets.simple.csv"
 REGION_CODES = {
     "AL", "BA", "BG", "HR", "ME", "MK", "RS", "RO", "MD", "UA", "GE",
@@ -19,7 +25,7 @@ REGION_CODES = {
 }
 
 
-def run_filter(*, log=print) -> tuple[Path, Path]:
+def run_filter(*, log=print, should_cancel=None) -> tuple[Path, Path]:
     data_root = Path(os.environ.get("BALKAN_RESEARCH_HOME", ROOT)).expanduser().resolve()
     raw_dir = data_root / "data" / "raw"
     processed_dir = data_root / "data" / "processed"
@@ -28,16 +34,29 @@ def run_filter(*, log=print) -> tuple[Path, Path]:
     raw_path = raw_dir / "opensanctions_targets.simple.csv"
     output_path = processed_dir / "opensanctions_region_targets.csv"
 
+    if should_cancel and should_cancel():
+        raise Cancelled()
     response = requests.get(URL, timeout=120, stream=True)
-    response.raise_for_status()
-    with raw_path.open("wb") as handle:
-        for chunk in response.iter_content(chunk_size=1024 * 1024):
-            if chunk:
-                handle.write(chunk)
+    partial_path = raw_path.with_name(raw_path.name + ".partial")
+    try:
+        response.raise_for_status()
+        with partial_path.open("wb") as handle:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                if should_cancel and should_cancel():
+                    raise Cancelled()
+                if chunk:
+                    handle.write(chunk)
+        partial_path.replace(raw_path)
+    except Cancelled:
+        partial_path.unlink(missing_ok=True)
+        log("Stopped by user. The previous local copy was left unchanged.")
+        raise
+    finally:
+        response.close()
 
     frame = pd.read_csv(raw_path, dtype=str, keep_default_na=False)
     if "countries" not in frame.columns:
-        raise SystemExit("The downloaded file has no 'countries' column; review the current export schema before proceeding.")
+        raise ValueError("The downloaded file has no 'countries' column; review the current export schema before proceeding.")
 
     wanted_columns = [column for column in ["id", "name", "schema", "countries", "sanctions", "dataset", "last_seen", "last_change"] if column in frame.columns]
     # OpenSanctions' simplified CSV uses semicolons for multi-value fields.
@@ -52,7 +71,12 @@ def run_filter(*, log=print) -> tuple[Path, Path]:
 
 
 def main() -> int:
-    run_filter()
+    try:
+        run_filter()
+    except Cancelled:
+        return 130
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     return 0
 
 
